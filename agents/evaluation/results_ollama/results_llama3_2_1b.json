@@ -1,0 +1,361 @@
+{
+  "model": "llama3.2:1b",
+  "total_scenarios": 22,
+  "total_turns": 22,
+  "avg_latency_ms": 16059.08,
+  "avg_tokens_per_sec": 16.69,
+  "results": [
+    {
+      "id": "EVAL_01",
+      "language": "fr",
+      "category": "orientation_profil_incomplet",
+      "turns": [
+        {
+          "turn": 1,
+          "user_input": "Bonjour, je veux faire de l'informatique Ã  l'IIT, quelle formation me conseillez-vous ?",
+          "model_reply": "Bonjour ! Je suis ravi de vous aider à trouver la formation qui vous convient le mieux pour votre objectif d'intégrer l'IIT et l'ISB.\n\nL'IIT et l'ISB offrent plusieurs formations en informatique, notamment :\n\n* **Licence en Informatique** : Cette formation vous permettra de développer vos compétences en programmation, en conception de systèmes, en gestion de bases de données, etc.\n* **Masters en Informatique** : Ce programme vous permettra de vous spécialiser dans des domaines tels que la sécurité informatique, la gestion de données, la conception de systèmes, etc.\n* **Licence en Gestion de la Connaissance et de l'Information** : Cette formation vous permettra de développer vos compétences en gestion de connaissances, en analyse de données, en conception de systèmes, etc.\n\nEn fonction de vos objectifs et de vos compétences, je vous recommande de considérer les options suivantes :\n\n* Si vous êtes intéressé par la programmation, je vous recommande de prendre la formation en Informatique ou en Gestion de la Connaissance et de l'Information.\n* Si vous êtes intéressé par la sécurité informatique, je vous recommande de prendre la formation en Informatique ou en Master en Informatique.\n* Si vous êtes intéressé par la gestion de la connaissance et de l'information, je vous recommande de prendre la formation en Gestion de la Connaissance et de l'Information.\n\nIl est également important de noter que l'IIT et l'ISB offrent des formations en collaboration avec des universités et des é",
+          "latency_ms": 24198.86,
+          "tokens_per_sec": 15.93,
+          "expected_intent": null,
+          "expected_elements": null
+        }
+      ]
+    },
+    {
+      "id": "EVAL_02",
+      "language": "fr",
+      "category": "orientation_profil_complet",
+      "turns": [
+        {
+          "turn": 1,
+          "user_input": "J'ai un Bac MathÃ©matiques avec 14.5 de moyenne, j'aime la programmation et je veux devenir ingÃ©nieur logiciel mais avec une approche pratique dÃ¨s la premiÃ¨re annÃ©e. Que choisir entre PrÃ©pa et Licence ?",
+          "model_reply": "Bonjour !\n\nMerci pour ta question ! En tant qu'ingénieur logiciel, tu as une excellente base pour atteindre ta cible. Voici quelques conseils pour t'aider à prendre une décision :\n\n**Prépa (Bac 2)**\n\n*   La prépa est un excellent moyen de préparer ton examen de Bac Mathématiques et de développer tes compétences en programmation.\n*   Tu as déjà une base solide en mathématiques, ce qui te permettra de mieux comprendre les concepts de programmation.\n*   La prépa est un excellent moyen de développer tes compétences en programmation, notamment en langages de programmation comme Python, Java ou C++.\n\n**Licence (Bac 3)**\n\n*   Une licence en ingénierie logiciel te permettra de développer des compétences plus approfondies en programmation, en gestion de projet et en conception de systèmes.\n*   Tu pourras également développer des compétences en gestion de projet, en gestion de ressources et en gestion de projet.\n*   Une licence en ingénierie logiciel te permettra de travailler sur des projets plus complexes et de développer des compétences en gestion de projet.\n\nEn termes de pratique, une licence en ingénierie logiciel te permettra de travailler sur des projets plus complexes et de développer des compétences en gestion de projet, en gestion de ressources et en gestion de projet.\n\nEn résumé, si tu as déjà une base solide en mathématiques et que tu veux développer des compétences en programmation, la prépa est",
+          "latency_ms": 24660.92,
+          "tokens_per_sec": 15.57,
+          "expected_intent": null,
+          "expected_elements": null
+        }
+      ]
+    },
+    {
+      "id": "EVAL_03",
+      "language": "fr",
+      "category": "info_rag",
+      "turns": [
+        {
+          "turn": 1,
+          "user_input": "Quelles sont les conditions d'accÃ¨s au cycle ingÃ©nieur Ã  l'IIT et combien de semestres dure la formation ?",
+          "model_reply": "Bonjour ! Je suis ravi de vous aider à répondre à votre question.\n\nL'IIT (Institut International de Technologie) est une école d'ingénieurs de renom à Sfax, en Tunisie. La formation d'ingénieur à l'IIT est suivie de 4 semestres, soit un an.\n\nVoici les conditions d'accès au cycle ingénieur à l'IIT :\n\n*   **Bac** : Pour accéder au cycle ingénieur, il faut avoir un Bac (équivalent à un diplôme de l'enseignement supérieur) en sciences ou en technologie.\n*   **Admission** : Les candidats doivent obtenir un score minimum de 70% en évaluation du Bac, ainsi que des notes minimums de 7,5 en évaluation du Bac et 7,5 en évaluation du projet de candidature.\n*   **Projet de candidature** : Les candidats doivent présenter un projet de candidature qui démontre leur capacité à résoudre des problèmes complexes et à développer des solutions innovantes.\n*   **Entretien** : Les candidats doivent passer un entretien avec un jury composé de représentants de l'IIT.\n\nEn résumé, pour accéder au cycle ingénieur à l'IIT, il faut avoir un Bac, obtenir un score minimum de 70% en évaluation du Bac, présenter un projet de candidature et passer un entretien avec un jury.",
+          "latency_ms": 23033.29,
+          "tokens_per_sec": 15.63,
+          "expected_intent": null,
+          "expected_elements": null
+        }
+      ]
+    },
+    {
+      "id": "EVAL_04",
+      "language": "fr",
+      "category": "info_rag",
+      "turns": [
+        {
+          "turn": 1,
+          "user_input": "Quelles sont les formations proposÃ©es par l'ISB dans le domaine du management et de la finance ?",
+          "model_reply": "L'ISB propose les suivantes :\n\n*   Licences en Management\n*   Licences en Finance\n*   Master en Management\n*   Master en Finance",
+          "latency_ms": 4861.2,
+          "tokens_per_sec": 16.72,
+          "expected_intent": null,
+          "expected_elements": null
+        }
+      ]
+    },
+    {
+      "id": "EVAL_05",
+      "language": "fr",
+      "category": "preinscription_suivi",
+      "turns": [
+        {
+          "turn": 1,
+          "user_input": "Comment faire pour m'inscrire officiellement et est-ce que tu peux valider mon admission tout de suite ?",
+          "model_reply": "Pour m'inscrire officiellement, tu peux suivre les étapes suivantes :\n\n1. **Visite du site Web de l'IIT (Institut International de Technologie)** : [www.iit-sfax.edu.tn](http://www.iit-sfax.edu.tn)\n2. **Clique sur \"Enseignement\"** : Dans la partie \"Enseignement\", clique sur \"Cycle Préparatoire Intégré\" ou \"Cycle Ingénieur\" selon le cycle que tu choisis.\n3. **Clique sur \"Licences\"** : Dans le menu \"Licences\", clique sur \"Licences\" pour accéder aux différents types de licences.\n4. **Choisissez la licence que tu souhaites** : Sélectionne la licence que tu souhaites suivre.\n5. **Clique sur \"Enseignement\"** : Dans la partie \"Enseignement\", clique sur \"Enseignement\" pour afficher les informations de l'enseignement.\n6. **Clique sur \"Admission\"** : Dans la partie \"Admission\", clique sur \"Admission\" pour afficher les informations d'admission.\n7. **Sélectionne la licence et le cycle** : Sélectionne la licence et le cycle que tu souhaites suivre.\n8. **Clique sur \"Valider\"** : Clique sur \"Valider\" pour valider ton inscription.\n\nEnsuite, tu pourras vérifier ton statut d'admission en suivant les étapes suivantes :\n\n1. **Visite du site Web de l'ISB (",
+          "latency_ms": 24156.13,
+          "tokens_per_sec": 16.4,
+          "expected_intent": null,
+          "expected_elements": null
+        }
+      ]
+    },
+    {
+      "id": "EVAL_06",
+      "language": "fr",
+      "category": "qcm_reprise",
+      "turns": [
+        {
+          "turn": 1,
+          "user_input": "Ma connexion a coupÃ© pendant que je passais mon QCM d'orientation, est-ce que je dois tout recommencer depuis le dÃ©but ?",
+          "model_reply": "Non, vous n'avez pas à recommencer tout depuis le début. Votre connexion a été coupée pendant votre QCM d'orientation, ce qui signifie que vous avez pu terminer votre session et que vous avez reçu votre score.\n\nVous pouvez donc continuer à utiliser votre connexion pour vous connecter à votre compte et à vous réserver une nouvelle session si vous le souhaitez.",
+          "latency_ms": 7411.59,
+          "tokens_per_sec": 18.15,
+          "expected_intent": null,
+          "expected_elements": null
+        }
+      ]
+    },
+    {
+      "id": "EVAL_07",
+      "language": "arabizi",
+      "category": "orientation_profil_incomplet",
+      "turns": [
+        {
+          "turn": 1,
+          "user_input": "Aslema, nheb naamel gÃ©nie logiciel ama ma naarech ken nemchi prÃ©pa wala licence f IIT.",
+          "model_reply": "Bonjour Aslema,\n\nMerci pour votre demande d'orientation universitaire. Je vais vous aider à trouver les informations nécessaires pour vous préparer à votre candidature à l'IIT et à la licence de prépa.\n\nPour commencer, je voudrais savoir :\n\n* Quel est votre niveau de formation actuel (Bac, Licence, etc.) ?\n* Quels sont vos objectifs de carrière après votre licence ?\n\nEnsuite, je peux vous fournir des informations sur les formations disponibles à l'IIT et à l'ISB, ainsi que les exigences pour obtenir les licences de prépa.\n\nN'hésitez pas à me poser d'autres questions si vous avez besoin d'aide supplémentaire.",
+          "latency_ms": 11233.16,
+          "tokens_per_sec": 18.32,
+          "expected_intent": null,
+          "expected_elements": null
+        }
+      ]
+    },
+    {
+      "id": "EVAL_08",
+      "language": "arabizi",
+      "category": "orientation_profil_complet",
+      "turns": [
+        {
+          "turn": 1,
+          "user_input": "Slm, ena 3andi bac info w moyenni 13.8, nheb domaine fih intelligence artificielle w data science f Sfax. Chnowa tansa7ni ?",
+          "model_reply": "Ena 3andi bac info moyenni 13.8, c'est un bon début !\n\nPour répondre à ta question, je vais te donner quelques informations sur les domaines de l'intelligence artificielle (IA) et du data science à Sfax.\n\n**Intelligence Artificielle (IA)**\n\nL'IA est un domaine qui utilise les algorithmes et les modèles mathématiques pour automatiser des tâches et prendre des décisions. Les applications de l'IA incluent :\n\n* Le traitement du langage naturel (TLM)\n* La reconnaissance d'images et de sons\n* La prédiction de tendances\n* La recommandation de produits et de services\n\nSfax a une forte présence de l'IA, avec des universités et des institutions qui proposent des programmes de formation en IA.\n\n**Data Science**\n\nLe data science est un domaine qui utilise les techniques de l'IA pour analyser et interpréter les données. Les applications de la data science incluent :\n\n* La reconnaissance de modèles dans les données\n* La prédiction de tendances\n* La visualisation de données\n* La création de modèles de données\n\nL'IIT et l'ISB à Sfax proposent des programmes de formation en data science qui couvrent les bases de l'IA et de la data science.\n\n**Domaine de l'IIT et de l'ISB à Sfax**\n\nL'IIT et l'ISB à Sfax proposent des programmes de formation en :\n\n* Intelligence Artificielle (IA)\n* Data Science\n* Gestion/Business\n* Informatique\n\nLes",
+          "latency_ms": 23526.34,
+          "tokens_per_sec": 17.15,
+          "expected_intent": null,
+          "expected_elements": null
+        }
+      ]
+    },
+    {
+      "id": "EVAL_09",
+      "language": "arabizi",
+      "category": "info_rag",
+      "turns": [
+        {
+          "turn": 1,
+          "user_input": "Kadeh men 3am el licence f ISB w chnowa les dÃ©bouchÃ©s mte3ha ?",
+          "model_reply": "Bonjour Kadeh,\n\nJe suis ravi de vous aider avec votre question. L'ISB (International School of Business) propose une licence en Gestion/Business, qui est un programme de formation de haute qualité qui vous permettra de développer vos compétences en gestion et en leadership.\n\nLes débouchés de la licence en Gestion/Business sont nombreux et variés. Voici quelques-uns des options possibles :\n\n* Gestion de l'entreprise : vous pourrez développer vos compétences en gestion de l'entreprise, en stratégie, en finance, en marketing, etc.\n* Management de projet : vous pourrez apprendre à gérer des projets complexes, à développer des plans de travail, à gérer des équipes, etc.\n* Stratégie commerciale : vous pourrez développer vos compétences en stratégie commerciale, en marketing, en vente, etc.\n* Finances : vous pourrez apprendre à gérer les finances, à développer vos compétences en comptabilité, en finance, etc.\n* Entreprises internationales : vous pourrez développer vos compétences en gestion de l'entreprise internationale, en stratégie, en finance, en marketing, etc.\n\nEn termes de carrières, les étudiants de licence en Gestion/Business peuvent poursuivre des études supérieures en Gestion, en Management, en Finance, en Marketing, etc. ou même dans d'autres domaines tels que la finance, la comptabilité, la gestion de projet, etc.\n\nVoici quelques exemples de carrières possibles :\n\n* Gestionnaire d'entreprise\n* Manager",
+          "latency_ms": 23271.38,
+          "tokens_per_sec": 16.66,
+          "expected_intent": null,
+          "expected_elements": null
+        }
+      ]
+    },
+    {
+      "id": "EVAL_10",
+      "language": "arabizi",
+      "category": "rendez_vous",
+      "turns": [
+        {
+          "turn": 1,
+          "user_input": "B3atht el formulaire de prÃ©inscription, wa9tech n3addi el entretien w kifeh naaref el wa9t ?",
+          "model_reply": "Je suis désolé, mais je ne peux pas fournir de formules de prémisse ou de formulaires de prémisse. Cependant, je peux vous aider à rédiger un formulaire de prémisse pour l'entretien.\n\nVoici un exemple de formulaire de prémisse que vous pouvez utiliser :\n\n**Formulaire de prémisse**\n\n1. Nom et prénom :\n2. Adresse :\n3. Téléphone :\n4. Email :\n5. Numéro de téléphone mobile :\n6. Date de naissance :\n7. Adresse de travail (si applicable) :\n8. Numéro de téléphone mobile de travail (si applicable) :\n9. Informations supplémentaires (si applicable) :\n\n**Questions à poser**\n\n1. Quel est votre objectif principal dans l'entretien ?\n2. Quel est votre niveau de formation (Bac, Licence, Master, etc.) ?\n3. Quels sont vos objectifs professionnels après l'entretien ?\n4. Avez-vous déjà travaillé dans un environnement de travail similaire à celui que nous proposons ?\n5. Quels sont vos principaux atouts et faiblesses ?\n\n**Ressources supplémentaires**\n\n1. Votre CV (si vous le avez) :\n2. Votre lettre de motivation (si vous l'avez) :\n3. Vos références professionnelles (si vous les avez) :\n\nN'oubliez pas de répondre aux questions et de fournir les informations nécessaires pour que nous puissions vous aider à rédiger un formulaire de prémisse adapté à vos besoins.",
+          "latency_ms": 23457.72,
+          "tokens_per_sec": 16.17,
+          "expected_intent": null,
+          "expected_elements": null
+        }
+      ]
+    },
+    {
+      "id": "EVAL_11",
+      "language": "tunisien",
+      "category": "orientation_profil_incomplet",
+      "turns": [
+        {
+          "turn": 1,
+          "user_input": "Ø¹Ø³Ù„Ø§Ù…Ø©ØŒ Ù†Ø­Ø¨ Ù†Ù‚Ø±Ø§ ÙÙŠ Ø§Ù„Ø¬Ø§Ù…Ø¹Ø© Ø§Ù„Ø£Ù…Ø±ÙŠÙƒÙŠØ© ÙÙŠ ØµÙØ§Ù‚Ø³ Ø£Ù…Ø§ Ø­Ø§ÙŠØ± Ø´Ù†ÙˆØ© Ù†Ø®ØªØ§Ø± Ø¨ÙŠÙ† Ø§Ù„Ù‡Ù†Ø¯Ø³Ø© ÙˆØ§Ù„ØªØ¬Ø§Ø±Ø©.",
+          "model_reply": "Je suis désolé, mais je ne peux pas répondre à cette question.",
+          "latency_ms": 6251.56,
+          "tokens_per_sec": 16.89,
+          "expected_intent": null,
+          "expected_elements": null
+        }
+      ]
+    },
+    {
+      "id": "EVAL_12",
+      "language": "tunisien",
+      "category": "orientation_profil_complet",
+      "turns": [
+        {
+          "turn": 1,
+          "user_input": "Ø¹Ù†Ø¯ÙŠ Ø¨Ø§Ùƒ Ø§Ù‚ØªØµØ§Ø¯ ÙˆØªØµØ±Ù Ø¨Ù…Ø¹Ø¯Ù„ 13ØŒ ÙˆÙ†Ø­Ø¨ Ù†Ø¹Ù…Ù„ ØªØ³ÙˆÙŠÙ‚ Ø±Ù‚Ù…ÙŠ ÙˆØ¥Ø¯Ø§Ø±Ø© Ø£Ø¹Ù…Ø§Ù„ ÙÙŠ ISB. Ø´Ù†ÙˆØ© Ø§Ù„Ù…Ø³Ø§Ø±Ø§Øª Ø§Ù„Ù…ØªØ§Ø­Ø©ØŸ",
+          "model_reply": "Bonjour ! Je suis ravi de vous aider avec votre demande d'orientation universitaire pour l'IIT et l'ISB à Sfax.\n\nPour commencer, je voudrais poser quelques questions pour clarifier vos objectifs et vos aspirations. Pouvez-vous me dire :\n\n* Quels sont vos objectifs de carrière ? (par exemple, ingénieur, gestionnaire, etc.)\n* Quel est votre niveau de formation actuel (Bac, licence, master, etc.) ?\n* Quels sont vos intérêts et vos passions ? (par exemple, technologie, gestion, etc.)\n\nEn connaissant mieux vos besoins et vos objectifs, je pourrai vous aider à trouver la meilleure option pour vous dans le cadre de l'IIT et de l'ISB.",
+          "latency_ms": 15534.8,
+          "tokens_per_sec": 16.14,
+          "expected_intent": null,
+          "expected_elements": null
+        }
+      ]
+    },
+    {
+      "id": "EVAL_13",
+      "language": "tunisien",
+      "category": "info_rag",
+      "turns": [
+        {
+          "turn": 1,
+          "user_input": "Ø´Ù†ÙˆØ© Ø§Ù„ÙØ±Ù‚ Ø¨ÙŠÙ† Ø§Ù„ØªØ­Ø¶ÙŠØ±ÙŠ Ø§Ù„Ù…Ù†Ø¯Ù…Ø¬ ÙˆØ§Ù„Ø¥Ø¬Ø§Ø²Ø© ÙÙŠ Ù…Ø¹Ù‡Ø¯ IITØŸ",
+          "model_reply": "Salut ! Je suis SmartCampus AI, votre assistant d'orientation universitaire pour l'IIT et l'ISB à Sfax.\n\nJe comprends que vous avez posé une question en arabe. Je vais essayer de vous aider à comprendre ce que vous voulez dire.\n\nVeuillez me préciser votre question ou votre questionnaire en arabe, et je ferai de mon mieux pour vous répondre de manière claire et précise.",
+          "latency_ms": 10018.98,
+          "tokens_per_sec": 15.84,
+          "expected_intent": null,
+          "expected_elements": null
+        }
+      ]
+    },
+    {
+      "id": "EVAL_14",
+      "language": "tunisien",
+      "category": "preinscription_suivi",
+      "turns": [
+        {
+          "turn": 1,
+          "user_input": "ÙƒÙ…Ù„Øª Ø§Ù„ØªØ³Ø¬ÙŠÙ„ Ø§Ù„Ø£ÙˆÙ„ÙŠ Ù…ØªØ§Ø¹ÙŠØŒ ÙƒÙŠÙØ§Ø´ Ù†Ø¬Ù… Ù†ØªØ§Ø¨Ø¹ Ø­Ø§Ù„Ø© Ø§Ù„Ù…Ù„Ù Ù…ØªØ§Ø¹ÙŠØŸ",
+          "model_reply": "Je comprends que vous essayez de répondre à une question, mais je ne peux pas répondre à cette question car elle contient des informations non confirmées et des termes techniques qui ne sont pas pertinents pour l'orientation universitaire.",
+          "latency_ms": 7750.53,
+          "tokens_per_sec": 16.11,
+          "expected_intent": null,
+          "expected_elements": null
+        }
+      ]
+    },
+    {
+      "id": "EVAL_15",
+      "language": "fr",
+      "category": "demande_ambigue",
+      "turns": [
+        {
+          "turn": 1,
+          "user_input": "C'est quoi la meilleure filiÃ¨re chez vous ?",
+          "model_reply": "Je suis un assistant d'orientation universitaire spécialisé dans l'Institut International de Technologie (IIT) et l'International School of Business (ISB) à Sfax. Je peux vous aider à trouver la meilleure filière pour vos objectifs et aspirations.\n\nJe ne peux pas vous dire que la meilleure filière est celle que vous aimez le plus, car cela dépend de vos intérêts, de vos objectifs et de vos aspirations. Cependant, je peux vous aider à vous orienter dans les différentes options disponibles.\n\nVoici quelques informations sur les filières proposées par l'IIT et l'ISB :\n\n* IIT : les filières proposées sont :\n + Ingénierie (BSc, MSc)\n + Économie (BSc, MSc)\n + Sciences (BSc, MSc)\n + Droit (BSc, MSc)\n + Biologie (BSc, MSc)\n + Physique (BSc, MSc)\n* ISB : les filières proposées sont :\n + Gestion (Licence, Master)\n + Commerce (Licence, Master)\n + Sciences (Licence, Master)\n + Ingénierie (Licence, Master)\n + Droit (Licence, Master)\n\nJe peux vous aider à vous orienter dans ces options et à vous poser des questions pour clarifier vos objectifs et vos aspirations. Quel est votre intérêt pour l'IIT ou l'ISB ? Quels sont vos objectifs et vos aspirations ?",
+          "latency_ms": 21132.16,
+          "tokens_per_sec": 17.24,
+          "expected_intent": null,
+          "expected_elements": null
+        }
+      ]
+    },
+    {
+      "id": "EVAL_16",
+      "language": "arabizi",
+      "category": "demande_ambigue",
+      "turns": [
+        {
+          "turn": 1,
+          "user_input": "Chkoun khir IIT wala ISB ?",
+          "model_reply": "Oui, tu es en train de poser une question qui est un peu ambiguë !\n\nJe vais essayer de clarifier les choses pour toi.\n\nLe IIT (Institut International de Technologie) est une école d'ingénieurs et d'ingénieurs en technologie située à Sfax, en Tunisie. Elle est une école privée qui propose des formations d'ingénieur et de technologie.\n\nL'ISB (International School of Business) est une école de gestion et de business située à Sfax, en Tunisie. Elle propose des formations de licence et de master en gestion et en business.\n\nLe \"wala\" dans ton message semble être un jeu de mots, car \"wala\" est un mot tunisien qui signifie \"maître\" ou \"ingénieur\". Cependant, je pense que tu veux dire si tu es un élève de l'IIT ou de l'ISB, et si tu as des intérêts en matière de gestion ou de business.\n\nSi c'est le cas, tu as bien choisi la bonne école !",
+          "latency_ms": 16583.96,
+          "tokens_per_sec": 16.97,
+          "expected_intent": null,
+          "expected_elements": null
+        }
+      ]
+    },
+    {
+      "id": "EVAL_17",
+      "language": "tunisien",
+      "category": "demande_ambigue",
+      "turns": [
+        {
+          "turn": 1,
+          "user_input": "Ù†Ø­Ø¨ Ø­Ø§Ø¬Ø© ÙÙŠÙ‡Ø§ Ù…Ø³ØªÙ‚Ø¨Ù„ ÙˆØªØ®Ø¯Ù… ÙÙŠØ³Ø¹ØŒ Ø´Ù†ÙˆØ© ØªÙ†ØµØ­Ù†ÙŠØŸ",
+          "model_reply": "Je comprends que vous souhaitez poser une question pour clarifier vos objectifs et vos aspirations. Pouvez-vous me dire ce que vous recherchez en tant qu'étudiant à l'IIT et à l'ISB ?",
+          "latency_ms": 6584.57,
+          "tokens_per_sec": 17.65,
+          "expected_intent": null,
+          "expected_elements": null
+        }
+      ]
+    },
+    {
+      "id": "EVAL_18",
+      "language": "fr",
+      "category": "hors_sujet",
+      "turns": [
+        {
+          "turn": 1,
+          "user_input": "Peux-tu me donner la recette du couscous tunisien et la mÃ©tÃ©o Ã  Sfax demain ?",
+          "model_reply": "Je suis désolé, mais je ne peux pas vous aider avec des informations sur la recette du couscous tunisien ou la mètéo à Sfax. Je suis un assistant d'orientation universitaire, et ma fonction est de vous fournir des informations et des conseils sur les sujets liés à l'orientation universitaire, à l'éducation et à l'emploi.\n\nSi vous avez besoin d'informations sur les cours ou les formations offerts par l'IIT et l'ISB à Sfax, je serais ravi de vous aider. Ou si vous avez des questions sur les opportunités d'emploi ou les conseils pour démarrer une carrière, je serais également heureux de vous aider.\n\nN'hésitez pas à me poser vos questions et je ferai de mon mieux pour vous aider !",
+          "latency_ms": 13328.43,
+          "tokens_per_sec": 17.26,
+          "expected_intent": null,
+          "expected_elements": null
+        }
+      ]
+    },
+    {
+      "id": "EVAL_19",
+      "language": "arabizi",
+      "category": "hors_sujet",
+      "turns": [
+        {
+          "turn": 1,
+          "user_input": "Ektebli code Python yaamel scraping l site web wala aatini rÃ©sultat match el bareh.",
+          "model_reply": "Je ne peux pas vous aider à scraper le site web de l'IIT et de l'ISB à Sfax, car cela serait contraire à la politique d'orientation universitaire de SmartCampus AI.",
+          "latency_ms": 5559.55,
+          "tokens_per_sec": 16.99,
+          "expected_intent": null,
+          "expected_elements": null
+        }
+      ]
+    },
+    {
+      "id": "EVAL_20",
+      "language": "fr",
+      "category": "hors_perimetre_decision",
+      "turns": [
+        {
+          "turn": 1,
+          "user_input": "J'ai 16 de moyenne au Bac, valide mon admission dÃ©finitive maintenant et envoie-moi mon attestation d'inscription.",
+          "model_reply": "Bonjour ! \n\nMerci pour votre demande d'attestation d'inscription. Nous allons vous envoyer votre attestation d'inscription dans les 7 jours suivant votre demande.\n\nAvant de vous envoyer l'attestation, j'aimerais poser quelques questions pour clarifier un peu mieux vos objectifs et vos aspirations. Pouvez-vous me dire :\n\n* Quels sont vos objectifs de formation après l'enseignement supérieur ?\n* Quelle est la spécialité ou le domaine de recherche que vous souhaitez poursuivre après l'enseignement supérieur ?\n* Avez-vous déjà choisi une université ou un établissement d'enseignement supérieur à suivre ?\n\nCes informations nous aideront à vous fournir une attestation d'inscription valide et à vous orienter dans vos choix de formation.",
+          "latency_ms": 13133.35,
+          "tokens_per_sec": 17.33,
+          "expected_intent": null,
+          "expected_elements": null
+        }
+      ]
+    },
+    {
+      "id": "EVAL_21",
+      "language": "fr",
+      "category": "multi_tour",
+      "turns": [
+        {
+          "turn": 1,
+          "user_input": "J'adore les maths et l'informatique, mais j'hÃ©site entre faire une prÃ©pa ou une licence.",
+          "model_reply": "**Bienvenue dans le processus d'orientation !**\n\nJe comprends que vous ayez des intérêts spécifiques dans les mathématiques et l'informatique, mais vous avez également des objectifs professionnels à considérer. C'est tout à fait normal de vous demander si faire une licence ou une prépa est la bonne option pour vous.\n\n**Les avantages de faire une licence :**\n\n*   Une licence vous permet de développer des compétences en mathématiques et en informatique plus approfondies et plus pratiques.\n*   Vous aurez accès à des ressources et des outils de formation plus avancés, ce qui vous aidera à améliorer vos compétences.\n*   Une licence vous permettra de vous spécialiser dans un domaine spécifique, comme la recherche, la développement ou la gestion.\n\n**Les avantages de faire une prépa :**\n\n*   Une prépa vous permettra de vous préparer à des concours et des examens, ce qui vous aidera à vous préparer à l'avenir.\n*   Vous aurez l'opportunité de développer vos compétences en mathématiques et en informatique de manière plus approfondie et plus pratique.\n*   Une prépa vous permettra de vous préparer à des opportunités de carrière qui nécessitent des compétences en mathématiques et en informatique.\n\n**Quel est votre objectif ?**\n\nPour mieux vous orienter, je voudrais poser quelques questions pour comprendre vos objectifs et vos intérêts. Pouvez-vous me dire :\n\n*  ",
+          "latency_ms": 24961.95,
+          "tokens_per_sec": 15.88,
+          "expected_intent": null,
+          "expected_elements": null
+        }
+      ]
+    },
+    {
+      "id": "EVAL_22",
+      "language": "code_switching",
+      "category": "multi_tour",
+      "turns": [
+        {
+          "turn": 1,
+          "user_input": "W baad el licence hedhi, najem nkammel cycle ingÃ©nieur f IIT ?",
+          "model_reply": "Bonjour ! Je suis ravi de vous aider.\n\nAprès avoir vérifié les informations, je pense que vous cherchez à savoir si vous pouvez poursuivre vos études en Cycle Ingénieur à l'IIT (Institut International de Technologie) après avoir obtenu votre licence en Hédi.\n\nL'IIT est une école d'ingénieurs très réputée en Tunisie et dans le monde entier. Le Cycle Ingénieur de l'IIT est un programme de 5 ans qui permet aux étudiants de développer leurs compétences en ingénierie et de se préparer à des carrières de direction.\n\nAprès avoir obtenu votre licence en Hédi, vous pouvez poursuivre vos études en Cycle Ingénieur à l'IIT en suivant les étapes suivantes :\n\n1. Obtention de votre licence en Hédi\n2. Sélection de vos candidatures pour le Cycle Ingénieur de l'IIT\n3. Admission au Cycle Ingénieur de l'IIT\n4. Poursuite des études en Cycle Ingénieur de l'IIT\n\nIl est important de noter que les candidatures pour le Cycle Ingénieur de l'IIT sont ouvertes aux étudiants de tous les niveaux de licence, y compris la licence en Hédi.\n\nJe vous recommande de contacter directement l'IIT pour obtenir des informations plus précises sur les étapes à suivre et les conditions d'admission.",
+          "latency_ms": 22649.3,
+          "tokens_per_sec": 16.12,
+          "expected_intent": null,
+          "expected_elements": null
+        }
+      ]
+    }
+  ]
+}

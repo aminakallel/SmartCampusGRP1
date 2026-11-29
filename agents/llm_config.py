@@ -1,35 +1,43 @@
-"""
-SmartCampus AI - Configuration officielle du service LLM (Tâches SA-4, SA-33, SA-36)
-Responsable sélection : Amina Kallel (SA-33)
-Consommateurs : Roua (SA-36/SA-37 - Backend & Mémoire), Tasnime (SA-34 - Dialecte)
-"""
+import os
+import requests
+from dataclasses import dataclass
 
-# Modèle principal retenu suite au benchmark SA-33 (15.18s global, 7.36s en tunisien)
-SELECTED_MODEL = "Qwen/Qwen2.5-7B-Instruct"
+@dataclass(frozen=True)
+class LLMConfig:
+    provider: str = "ollama"
+    base_url: str = os.getenv("OLLAMA_BASE_URL", "http://localhost:11434")
+    model_name: str = os.getenv("LLM_MODEL_NAME", "qwen2.5:1.5b")
+    temperature: float = 0.2
+    top_p: float = 0.9
+    max_tokens: int = 350
+    timeout_seconds: int = 60
 
-# Modèles alternatifs évalués
-CHALLENGER_MODEL = "NousResearch/Meta-Llama-3.1-8B-Instruct"
-FALLBACK_MODEL = "mistralai/Mistral-7B-Instruct-v0.3"
+    system_prompt: str = (
+        "Tu es l'assistant officiel d'orientation universitaire de SmartCampus AI "
+        "pour l'IIT (Institut International de Technologie) et l'ISB (International School of Business) à Sfax. "
+        "Réponds dans la langue du candidat (Français, Dialecte tunisien ou Arabizi). "
+        "Base-toi uniquement sur les données officielles IIT/ISB sans inventer de filières ni de tarifs."
+    )
 
-# System Prompt officiel validé (règles IIT/ISB et human-in-the-loop)
-SYSTEM_PROMPT = """Tu es l'assistant d'orientation universitaire intelligent de SmartCampus AI pour l'IIT (Institut International de Technologie) et l'ISB (International School of Business) à Sfax, Tunisie.
-Règles strictes à respecter :
-1. Comprends et réponds naturellement en français, dialecte tunisien ou arabizi selon la langue de l'étudiant.
-2. Si le profil de l'étudiant est incomplet (niveau scolaire, section, notes ou objectifs manquants), pose des questions de clarification avant de recommander une filière précise.
-3. Appuie-toi uniquement sur les parcours officiels IIT (Licence, Prépa intégrée, Cycle Ingénieur) et ISB (Licences et Masters en gestion/finance/marketing) et cite tes sources.
-4. Tu n'es pas un décideur humain : refuse poliment de valider une admission officielle ou de répondre à des sujets hors orientation universitaire."""
+llm_settings = LLMConfig()
 
-# Paramètres d'inférence recommandés (faible température pour limiter les hallucinations)
-GENERATION_CONFIG = {
-    "temperature": 0.2,
-    "max_new_tokens": 300,
-    "do_sample": True,
-}
-
-# Paramètres de quantification 4-bit (NF4) pour limiter l'empreinte mémoire à ~5,5 Go VRAM
-QUANTIZATION_CONFIG = {
-    "load_in_4bit": True,
-    "bnb_4bit_compute_dtype": "float16",
-    "bnb_4bit_quant_type": "nf4",
-    "bnb_4bit_use_double_quant": True,
-}
+def generate_chat_response(messages: list[dict]) -> str:
+    """Fonction utilitaire prête à être appelée par le service chat (SA-36)."""
+    full_messages = [{"role": "system", "content": llm_settings.system_prompt}] + messages
+    payload = {
+        "model": llm_settings.model_name,
+        "messages": full_messages,
+        "stream": False,
+        "options": {
+            "temperature": llm_settings.temperature,
+            "top_p": llm_settings.top_p,
+            "num_predict": llm_settings.max_tokens,
+        },
+    }
+    response = requests.post(
+        f"{llm_settings.base_url}/api/chat",
+        json=payload,
+        timeout=llm_settings.timeout_seconds,
+    )
+    response.raise_for_status()
+    return response.json()["message"]["content"]
