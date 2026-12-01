@@ -35,6 +35,7 @@ def test_openapi_json_is_available_and_lists_only_implemented_routes() -> None:
         "/health/db",
         "/api/catalogue/programmes",
         "/api/catalogue/programmes/{slug}",
+        "/api/catalogue/programmes/{slug}/tarifs",
         "/api/v1/etablissements",
         "/api/v1/formations",
         "/api/v1/formations/{formation_id}",
@@ -44,6 +45,7 @@ def test_openapi_json_is_available_and_lists_only_implemented_routes() -> None:
         "/api/v1/memory/sessions/{session_id}",
         "/api/v1/memory/sessions/{session_id}/information",
         "/api/v1/llm/generate",
+        "/api/v1/conversation/message",
     }
 
 

@@ -4,9 +4,12 @@ from fastapi.testclient import TestClient
 
 from app.catalogue_consultation.repository import MockCatalogueRepository, get_repository
 from app.main import app
+from datetime import date as Date
+from decimal import Decimal
 
 client = TestClient(app)
 BASE = "/api/catalogue/programmes"
+SLUG_MECATRONIQUE = "iit-licence-en-mecatronique-systemes-intelligents"
 
 
 def test_liste_renvoie_des_formations_sans_statut():
@@ -85,3 +88,168 @@ def test_les_brouillons_sont_invisibles(tmp_path):
         assert client.get(f"{BASE}/brouillon-test").status_code == 404
     finally:
         app.dependency_overrides.clear()
+
+
+def test_tarifs_officiels_premiere_annee_fr():
+    response = client.get(
+        f"{BASE}/{SLUG_MECATRONIQUE}/tarifs",
+        params={
+            "annee": 1,
+            "categorie": "national",
+            "langue": "FR",
+        },
+    )
+
+    assert response.status_code == 200
+    data = response.json()
+
+    assert data["grille_id"] == "licence_technologique_national_fr"
+    assert data["categorie"] == "national"
+    assert data["langue"] == "FR"
+    assert data["devise"] == "DT"
+    assert data["droit_inscription"] == 800
+    assert data["scolarite"] == 5100
+    assert data["total"] == 5900
+
+    assert data["modes_paiement"]["mensuel"] == {
+        "premiere_echeance": "460",
+        "echeances_suivantes": "580",
+        "nombre_echeances_suivantes": 8,
+    }
+
+    assert data["modes_paiement"]["trimestriel"] == [
+        "1700", "1700", "1700"
+    ]
+
+    assert data["modes_paiement"]["semestriel"] == [
+        "2550", "2550"
+    ]
+
+    assert data["source"]["document"] == "DC-RF-01"
+    assert data["source"]["version"] == "04"
+
+
+def test_tarifs_officiels_premiere_annee_ang():
+    response = client.get(
+        f"{BASE}/{SLUG_MECATRONIQUE}/tarifs",
+        params={
+            "annee": 1,
+            "categorie": "national",
+            "langue": "ANG",
+        },
+    )
+
+    assert response.status_code == 200
+    data = response.json()
+
+    assert data["langue"] == "ANG"
+    assert data["devise"] == "DT"
+    assert data["scolarite"] == 7100
+    assert data["total"] == 7900
+
+
+def test_langue_obligatoire_si_plusieurs_grilles():
+    response = client.get(
+        f"{BASE}/{SLUG_MECATRONIQUE}/tarifs",
+        params={
+            "annee": 1,
+            "categorie": "national",
+        },
+    )
+
+    assert response.status_code == 422
+    assert "préciser la langue" in response.json()["detail"]
+
+
+def test_tarifs_annee_invalide():
+    response = client.get(
+        f"{BASE}/{SLUG_MECATRONIQUE}/tarifs",
+        params={
+            "annee": 0,
+            "categorie": "national",
+            "langue": "FR",
+        },
+    )
+
+    assert response.status_code == 422
+
+
+def test_tarifs_annee_non_disponible():
+    response = client.get(
+        f"{BASE}/{SLUG_MECATRONIQUE}/tarifs",
+        params={
+            "annee": 4,
+            "categorie": "national",
+            "langue": "FR",
+        },
+    )
+
+    assert response.status_code == 404
+
+
+def test_tarifs_categorie_invalide():
+    response = client.get(
+        f"{BASE}/{SLUG_MECATRONIQUE}/tarifs",
+        params={
+            "annee": 1,
+            "categorie": "international",
+            "langue": "FR",
+        },
+    )
+
+    assert response.status_code == 422
+
+
+def test_tarifs_formation_sans_grille():
+    response = client.get(
+        f"{BASE}/iit-mastere-industries-4-0/tarifs",
+        params={
+            "annee": 1,
+            "categorie": "national",
+        },
+    )
+
+    assert response.status_code == 404
+
+
+def test_tarifs_isb_premiere_annee():
+    response = client.get(
+        f"{BASE}/isb-licence-in-business-administration-eng/tarifs",
+        params={"annee": 1},
+    )
+
+    assert response.status_code == 200
+    data = response.json()
+
+    assert data["etablissement"] == "ISB"
+    assert data["annee_academique"] == "2026-2027"
+    assert data["annee"] == 1
+    assert data["devise"] == "DT"
+    assert data["tarif_ttc"] == 10712
+    assert data["frais_inscription"] == 800
+    assert data["mensualite"] == 991
+    assert data["nombre_mensualites"] == 10
+    assert data["source"]["document"] == "DC-RF-01"
+
+
+def test_tarifs_isb_master_annee_3_non_renseignee():
+    response = client.get(
+        f"{BASE}/isb-master-in-business-law-eng/tarifs",
+        params={"annee": 3},
+    )
+
+    assert response.status_code == 200
+    data = response.json()
+
+    assert data["tarif_ttc"] is None
+    assert data["mensualite"] is None
+
+
+def test_tarifs_isb_programme_sans_tarif():
+    response = client.get(
+        f"{BASE}/isb-licence-nationale-en-droit-droit-prive/tarifs",
+        params={"annee": 1},
+    )
+
+    assert response.status_code == 404
+

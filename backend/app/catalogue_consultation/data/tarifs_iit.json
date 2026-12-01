@@ -1,0 +1,1057 @@
+{
+  "etablissement": "IIT",
+  "devise_par_categorie": {
+    "national": "DT",
+    "etranger": "EUR"
+  },
+  "grilles": [
+    {
+      "id": "licence_technologique_national_fr",
+      "programmes": [
+        "iit-licence-en-systemes-electriques-intelligents-energies-renouvelables",
+        "iit-licence-en-mecatronique-systemes-intelligents"
+      ],
+      "categorie": "national",
+      "langue": "FR",
+      "devise": "DT",
+      "source": {
+        "document": "DC-RF-01",
+        "date": "2026-08-05",
+        "version": "04"
+      },
+      "annees": [
+        {
+          "annee": 1,
+          "droit_inscription": 800,
+          "scolarite": 5100,
+          "total": 5900,
+          "modes_paiement": {
+            "mensuel": {
+              "premiere_echeance": 460,
+              "echeances_suivantes": 580,
+              "nombre_echeances_suivantes": 8
+            },
+            "trimestriel": [
+              1700,
+              1700,
+              1700
+            ],
+            "semestriel": [
+              2550,
+              2550
+            ]
+          }
+        },
+        {
+          "annee": 2,
+          "droit_inscription": 800,
+          "scolarite": 5395,
+          "total": 6195,
+          "modes_paiement": {
+            "mensuel": {
+              "premiere_echeance": 515,
+              "echeances_suivantes": 610,
+              "nombre_echeances_suivantes": 8
+            },
+            "trimestriel": [
+              1800,
+              1800,
+              1795
+            ],
+            "semestriel": [
+              2698,
+              2697
+            ]
+          }
+        },
+        {
+          "annee": 3,
+          "droit_inscription": 800,
+          "scolarite": 5704.75,
+          "total": 6504.75,
+          "modes_paiement": {
+            "mensuel": {
+              "premiere_echeance": 584.75,
+              "echeances_suivantes": 640,
+              "nombre_echeances_suivantes": 8
+            },
+            "trimestriel": null,
+            "semestriel": [
+              2852.75,
+              2852
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "licence_technologique_national_ang",
+      "programmes": [
+        "iit-licence-en-systemes-electriques-intelligents-energies-renouvelables",
+        "iit-licence-en-mecatronique-systemes-intelligents"
+      ],
+      "categorie": "national",
+      "langue": "ANG",
+      "devise": "DT",
+      "source": {
+        "document": "DC-RF-01",
+        "date": "2026-08-05",
+        "version": "04"
+      },
+      "annees": [
+        {
+          "annee": 1,
+          "droit_inscription": 800,
+          "scolarite": 7100,
+          "total": 7900,
+          "modes_paiement": {
+            "mensuel": {
+              "premiere_echeance": 700,
+              "echeances_suivantes": 800,
+              "nombre_echeances_suivantes": 8
+            },
+            "trimestriel": [
+              2300,
+              2300,
+              2500
+            ],
+            "semestriel": [
+              3550,
+              3550
+            ]
+          }
+        },
+        {
+          "annee": 2,
+          "droit_inscription": 800,
+          "scolarite": 7495,
+          "total": 8295,
+          "modes_paiement": {
+            "mensuel": {
+              "premiere_echeance": 775,
+              "echeances_suivantes": 840,
+              "nombre_echeances_suivantes": 8
+            },
+            "trimestriel": [
+              2500,
+              2500,
+              2495
+            ],
+            "semestriel": [
+              3747.5,
+              3747.5
+            ]
+          }
+        },
+        {
+          "annee": 3,
+          "droit_inscription": 800,
+          "scolarite": 7909.75,
+          "total": 8709.75,
+          "modes_paiement": {
+            "mensuel": {
+              "premiere_echeance": 789.75,
+              "echeances_suivantes": 890,
+              "nombre_echeances_suivantes": 8
+            },
+            "trimestriel": null,
+            "semestriel": [
+              3954.875,
+              3954.875
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "licence_informatique_national_fr",
+      "programmes": [
+        "iit-licence-en-informatique-reseaux-et-cybersecurite",
+        "iit-licence-en-informatique-systemes-embarques-iot",
+        "iit-licence-en-informatique-big-data-et-analyse-de-donnees",
+        "iit-licence-en-informatique-genie-logiciel-et-systemes-intelligents"
+      ],
+      "categorie": "national",
+      "langue": "FR",
+      "devise": "DT",
+      "source": {
+        "document": "DC-RF-01",
+        "date": "2026-08-05",
+        "version": "04"
+      },
+      "annees": [
+        {
+          "annee": 1,
+          "droit_inscription": 800,
+          "scolarite": 6000,
+          "total": 6800,
+          "modes_paiement": {
+            "mensuel": {
+              "premiere_echeance": 560,
+              "echeances_suivantes": 680,
+              "nombre_echeances_suivantes": 8
+            },
+            "trimestriel": [
+              2000,
+              2000,
+              2000
+            ],
+            "semestriel": [
+              3000,
+              3000
+            ]
+          }
+        },
+        {
+          "annee": 2,
+          "droit_inscription": 800,
+          "scolarite": 6340,
+          "total": 7140,
+          "modes_paiement": {
+            "mensuel": {
+              "premiere_echeance": 660,
+              "echeances_suivantes": 710,
+              "nombre_echeances_suivantes": 8
+            },
+            "trimestriel": [
+              2100,
+              2120,
+              2120
+            ],
+            "semestriel": [
+              3170,
+              3170
+            ]
+          }
+        },
+        {
+          "annee": 3,
+          "droit_inscription": 800,
+          "scolarite": 6697,
+          "total": 7497,
+          "modes_paiement": {
+            "mensuel": {
+              "premiere_echeance": 697,
+              "echeances_suivantes": 750,
+              "nombre_echeances_suivantes": 8
+            },
+            "trimestriel": null,
+            "semestriel": [
+              3300,
+              3397
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "licence_informatique_national_ang",
+      "programmes": [
+        "iit-licence-en-informatique-reseaux-et-cybersecurite",
+        "iit-licence-en-informatique-systemes-embarques-iot",
+        "iit-licence-en-informatique-big-data-et-analyse-de-donnees",
+        "iit-licence-en-informatique-genie-logiciel-et-systemes-intelligents"
+      ],
+      "categorie": "national",
+      "langue": "ANG",
+      "devise": "DT",
+      "source": {
+        "document": "DC-RF-01",
+        "date": "2026-08-05",
+        "version": "04"
+      },
+      "annees": [
+        {
+          "annee": 1,
+          "droit_inscription": 800,
+          "scolarite": 8000,
+          "total": 8800,
+          "modes_paiement": {
+            "mensuel": {
+              "premiere_echeance": 800,
+              "echeances_suivantes": 900,
+              "nombre_echeances_suivantes": 8
+            },
+            "trimestriel": [
+              2700,
+              2700,
+              2600
+            ],
+            "semestriel": [
+              4000,
+              4000
+            ]
+          }
+        },
+        {
+          "annee": 2,
+          "droit_inscription": 800,
+          "scolarite": 8440,
+          "total": 9240,
+          "modes_paiement": {
+            "mensuel": {
+              "premiere_echeance": 840,
+              "echeances_suivantes": 950,
+              "nombre_echeances_suivantes": 8
+            },
+            "trimestriel": [
+              2800,
+              2800,
+              2840
+            ],
+            "semestriel": [
+              4220,
+              4220
+            ]
+          }
+        },
+        {
+          "annee": 3,
+          "droit_inscription": 800,
+          "scolarite": 8902,
+          "total": 9702,
+          "modes_paiement": {
+            "mensuel": {
+              "premiere_echeance": 902,
+              "echeances_suivantes": 1000,
+              "nombre_echeances_suivantes": 8
+            },
+            "trimestriel": null,
+            "semestriel": [
+              4450,
+              4452
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "cycle_ingenieur_genie_civil_national",
+      "programmes": [
+        "iit-cycle-ingenieur-en-genie-civil"
+      ],
+      "categorie": "national",
+      "langue": "FR",
+      "devise": "DT",
+      "source": {
+        "document": "DC-RF-01",
+        "date": "2026-07-01",
+        "version": "01"
+      },
+      "annees": [
+        {
+          "annee": 1,
+          "droit_inscription": 800,
+          "scolarite": 5000,
+          "total": 5800,
+          "modes_paiement": {
+            "mensuel": {
+              "premiere_echeance": 360,
+              "echeances_suivantes": 580,
+              "nombre_echeances_suivantes": 8
+            },
+            "trimestriel": [
+              1700,
+              1650,
+              1650
+            ],
+            "semestriel": [
+              2500,
+              2500
+            ]
+          }
+        },
+        {
+          "annee": 2,
+          "droit_inscription": 800,
+          "scolarite": 5290,
+          "total": 6090,
+          "modes_paiement": {
+            "mensuel": {
+              "premiere_echeance": 490,
+              "echeances_suivantes": 600,
+              "nombre_echeances_suivantes": 8
+            },
+            "trimestriel": [
+              1800,
+              1750,
+              1740
+            ],
+            "semestriel": [
+              2645,
+              2645
+            ]
+          }
+        },
+        {
+          "annee": 3,
+          "droit_inscription": 800,
+          "scolarite": 5594.5,
+          "total": 6394.5,
+          "modes_paiement": {
+            "mensuel": {
+              "premiere_echeance": 554.5,
+              "echeances_suivantes": 630,
+              "nombre_echeances_suivantes": 8
+            },
+            "trimestriel": null,
+            "semestriel": [
+              2800,
+              2794.5
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "cycles_ingenieur_mecanique_industriel_procedes_national",
+      "programmes": [
+        "iit-cycle-ingenieur-en-genie-mecanique",
+        "iit-cycle-ingenieur-en-genie-industriel",
+        "iit-cycle-ingenieur-en-genie-des-procedes"
+      ],
+      "categorie": "national",
+      "langue": null,
+      "devise": "DT",
+      "source": {
+        "document": "DC-RF-01",
+        "date": "2026-07-01",
+        "version": "01"
+      },
+      "annees": [
+        {
+          "annee": 1,
+          "droit_inscription": 800,
+          "scolarite": 5500,
+          "total": 6300,
+          "modes_paiement": {
+            "mensuel": {
+              "premiere_echeance": 540,
+              "echeances_suivantes": 620,
+              "nombre_echeances_suivantes": 8
+            },
+            "trimestriel": [
+              2000,
+              2000,
+              1500
+            ],
+            "semestriel": [
+              2750,
+              2750
+            ]
+          }
+        },
+        {
+          "annee": 2,
+          "droit_inscription": 800,
+          "scolarite": 5815,
+          "total": 6615,
+          "modes_paiement": {
+            "mensuel": {
+              "premiere_echeance": 615,
+              "echeances_suivantes": 650,
+              "nombre_echeances_suivantes": 8
+            },
+            "trimestriel": [
+              2100,
+              2100,
+              1615
+            ],
+            "semestriel": [
+              2910,
+              2905
+            ]
+          }
+        },
+        {
+          "annee": 3,
+          "droit_inscription": 800,
+          "scolarite": 6145.75,
+          "total": 6945.75,
+          "modes_paiement": {
+            "mensuel": {
+              "premiere_echeance": 625.75,
+              "echeances_suivantes": 690,
+              "nombre_echeances_suivantes": 8
+            },
+            "trimestriel": null,
+            "semestriel": [
+              3070,
+              3075.75
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "architecture_national",
+      "programmes": [
+        "iit-architecture"
+      ],
+      "categorie": "national",
+      "langue": null,
+      "devise": "DT",
+      "source": {
+        "document": "Service Finance IIT",
+        "date": null,
+        "version": null
+      },
+      "annees": [
+        {
+          "annee": 1,
+          "droit_inscription": 800,
+          "scolarite": 7000,
+          "total": 7800,
+          "modes_paiement": {
+            "mensuel": {
+              "premiere_echeance": 600,
+              "echeances_suivantes": 800,
+              "nombre_echeances_suivantes": 8
+            },
+            "trimestriel": [
+              2500,
+              2250,
+              2250
+            ],
+            "semestriel": [
+              3500,
+              3500
+            ]
+          }
+        },
+        {
+          "annee": 2,
+          "droit_inscription": 800,
+          "scolarite": 7390,
+          "total": 8190,
+          "modes_paiement": {
+            "mensuel": {
+              "premiere_echeance": 670,
+              "echeances_suivantes": 840,
+              "nombre_echeances_suivantes": 8
+            },
+            "trimestriel": [
+              2550,
+              2420,
+              2420
+            ],
+            "semestriel": [
+              3700,
+              3690
+            ]
+          }
+        },
+        {
+          "annee": 3,
+          "droit_inscription": 800,
+          "scolarite": 7799.5,
+          "total": 8599.5,
+          "modes_paiement": {
+            "mensuel": {
+              "premiere_echeance": 759.5,
+              "echeances_suivantes": 880,
+              "nombre_echeances_suivantes": 8
+            },
+            "trimestriel": [
+              2600,
+              2600,
+              2599.5
+            ],
+            "semestriel": [
+              3900,
+              3899.5
+            ]
+          }
+        },
+        {
+          "annee": 4,
+          "droit_inscription": 800,
+          "scolarite": 8229.475,
+          "total": 9029.475,
+          "modes_paiement": {
+            "mensuel": {
+              "premiere_echeance": 869.475,
+              "echeances_suivantes": 920,
+              "nombre_echeances_suivantes": 8
+            },
+            "trimestriel": [
+              2750,
+              2750,
+              2729.475
+            ],
+            "semestriel": [
+              4115,
+              4114.475
+            ]
+          }
+        },
+        {
+          "annee": 5,
+          "droit_inscription": 800,
+          "scolarite": 8229.475,
+          "total": 9029.475,
+          "modes_paiement": {
+            "mensuel": {
+              "premiere_echeance": 869.475,
+              "echeances_suivantes": 920,
+              "nombre_echeances_suivantes": 8
+            },
+            "trimestriel": [
+              2750,
+              2750,
+              2729.475
+            ],
+            "semestriel": [
+              4115,
+              4114.475
+            ]
+          }
+        },
+        {
+          "annee": 6,
+          "droit_inscription": 800,
+          "scolarite": 8229.475,
+          "total": 9029.475,
+          "modes_paiement": {
+            "mensuel": {
+              "premiere_echeance": 869.475,
+              "echeances_suivantes": 920,
+              "nombre_echeances_suivantes": 8
+            },
+            "trimestriel": [
+              2750,
+              2750,
+              2729.475
+            ],
+            "semestriel": [
+              4115,
+              4114.475
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "cycle_ingenieur_genie_informatique_national_ang",
+      "programmes": [
+        "iit-cycle-ingenieur-en-genie-informatique"
+      ],
+      "categorie": "national",
+      "langue": "ANG",
+      "devise": "DT",
+      "source": {
+        "document": "DC-RF-01",
+        "date": "2026-06-01",
+        "version": "01"
+      },
+      "annees": [
+        {
+          "annee": 1,
+          "droit_inscription": 800,
+          "scolarite": 8500,
+          "total": 9300,
+          "modes_paiement": {
+            "mensuel": {
+              "premiere_echeance": 500,
+              "echeances_suivantes": 1000,
+              "nombre_echeances_suivantes": 8
+            },
+            "trimestriel": [
+              2800,
+              2800,
+              2900
+            ],
+            "semestriel": [
+              4250,
+              4250
+            ]
+          }
+        },
+        {
+          "annee": 2,
+          "droit_inscription": 800,
+          "scolarite": 8965,
+          "total": 9765,
+          "modes_paiement": {
+            "mensuel": {
+              "premiere_echeance": 565,
+              "echeances_suivantes": 1050,
+              "nombre_echeances_suivantes": 8
+            },
+            "trimestriel": [
+              2950,
+              2950,
+              3065
+            ],
+            "semestriel": [
+              4482.5,
+              4482.5
+            ]
+          }
+        },
+        {
+          "annee": 3,
+          "droit_inscription": 800,
+          "scolarite": 9453.25,
+          "total": 10253.25,
+          "modes_paiement": {
+            "mensuel": {
+              "premiere_echeance": 653.25,
+              "echeances_suivantes": 1100,
+              "nombre_echeances_suivantes": 8
+            },
+            "trimestriel": null,
+            "semestriel": [
+              4726.625,
+              4726.625
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "cycle_ingenieur_genie_informatique_national_fr",
+      "programmes": [
+        "iit-cycle-ingenieur-en-genie-informatique"
+      ],
+      "categorie": "national",
+      "langue": "FR",
+      "devise": "DT",
+      "source": {
+        "document": "DC-RF-01",
+        "date": "2024-06-28",
+        "version": "03"
+      },
+      "annees": [
+        {
+          "annee": 1,
+          "droit_inscription": 800,
+          "scolarite": 7000,
+          "total": 7800,
+          "modes_paiement": {
+            "mensuel": {
+              "premiere_echeance": 600,
+              "echeances_suivantes": 800,
+              "nombre_echeances_suivantes": 8
+            },
+            "trimestriel": [
+              2400,
+              2400,
+              2200
+            ],
+            "semestriel": [
+              3500,
+              3500
+            ]
+          }
+        },
+        {
+          "annee": 2,
+          "droit_inscription": 800,
+          "scolarite": 7390,
+          "total": 8190,
+          "modes_paiement": {
+            "mensuel": {
+              "premiere_echeance": 670,
+              "echeances_suivantes": 840,
+              "nombre_echeances_suivantes": 8
+            },
+            "trimestriel": [
+              2500,
+              2500,
+              2390
+            ],
+            "semestriel": [
+              3695,
+              3695
+            ]
+          }
+        },
+        {
+          "annee": 3,
+          "droit_inscription": 800,
+          "scolarite": 7799.5,
+          "total": 8599.5,
+          "modes_paiement": {
+            "mensuel": {
+              "premiere_echeance": 759.5,
+              "echeances_suivantes": 880,
+              "nombre_echeances_suivantes": 8
+            },
+            "trimestriel": null,
+            "semestriel": [
+              3900,
+              3899.5
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "cycle_ingenieur_etranger_fr",
+      "programmes": [
+        "iit-cycle-ingenieur-en-genie-civil",
+        "iit-cycle-ingenieur-en-genie-mecanique",
+        "iit-cycle-ingenieur-en-genie-informatique",
+        "iit-cycle-ingenieur-en-genie-industriel",
+        "iit-cycle-ingenieur-en-genie-des-procedes"
+      ],
+      "categorie": "etranger",
+      "langue": "FR",
+      "devise": "EUR",
+      "source": {
+        "document": "DC-RF-01",
+        "date": "2026-07-01",
+        "version": "01"
+      },
+      "annees": [
+        {
+          "annee": 1,
+          "droit_inscription": 800,
+          "scolarite": 2100,
+          "total": 2900,
+          "modes_paiement": {
+            "mensuel": null,
+            "trimestriel": null,
+            "semestriel": [
+              1050,
+              1050
+            ]
+          }
+        },
+        {
+          "annee": 2,
+          "droit_inscription": 800,
+          "scolarite": 2245,
+          "total": 3045,
+          "modes_paiement": {
+            "mensuel": null,
+            "trimestriel": null,
+            "semestriel": [
+              1100,
+              1145
+            ]
+          }
+        },
+        {
+          "annee": 3,
+          "droit_inscription": 800,
+          "scolarite": 2397.25,
+          "total": 3197.25,
+          "modes_paiement": {
+            "mensuel": null,
+            "trimestriel": null,
+            "semestriel": [
+              1200,
+              1197.25
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "cycle_ingenieur_etranger_ang",
+      "programmes": [
+        "iit-cycle-ingenieur-en-genie-civil",
+        "iit-cycle-ingenieur-en-genie-mecanique",
+        "iit-cycle-ingenieur-en-genie-informatique",
+        "iit-cycle-ingenieur-en-genie-industriel",
+        "iit-cycle-ingenieur-en-genie-des-procedes"
+      ],
+      "categorie": "etranger",
+      "langue": "ANG",
+      "devise": "EUR",
+      "source": {
+        "document": "DC-RF-01",
+        "date": "2026-07-01",
+        "version": "01"
+      },
+      "annees": [
+        {
+          "annee": 1,
+          "droit_inscription": 800,
+          "scolarite": 2300,
+          "total": 3100,
+          "modes_paiement": {
+            "mensuel": null,
+            "trimestriel": null,
+            "semestriel": [
+              1150,
+              1150
+            ]
+          }
+        },
+        {
+          "annee": 2,
+          "droit_inscription": 800,
+          "scolarite": 2455,
+          "total": 3255,
+          "modes_paiement": {
+            "mensuel": null,
+            "trimestriel": null,
+            "semestriel": null
+          }
+        },
+        {
+          "annee": 3,
+          "droit_inscription": 800,
+          "scolarite": 2617.75,
+          "total": 3417.75,
+          "modes_paiement": {
+            "mensuel": null,
+            "trimestriel": null,
+            "semestriel": [
+              1308.875,
+              1308.875
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "cycle_preparatoire_etranger",
+      "programmes": [
+        "iit-cycle-preparatoire-mp"
+      ],
+      "categorie": "etranger",
+      "langue": null,
+      "devise": "EUR",
+      "source": {
+        "document": "DC-RF-01",
+        "date": "2026-07-01",
+        "version": "01"
+      },
+      "annees": [
+        {
+          "annee": 1,
+          "droit_inscription": 800,
+          "scolarite": 2100,
+          "total": 2900,
+          "modes_paiement": {
+            "mensuel": null,
+            "trimestriel": null,
+            "semestriel": [
+              1050,
+              1050
+            ]
+          }
+        },
+        {
+          "annee": 2,
+          "droit_inscription": 800,
+          "scolarite": 2245,
+          "total": 3045,
+          "modes_paiement": {
+            "mensuel": null,
+            "trimestriel": null,
+            "semestriel": [
+              1100,
+              1145
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "architecture_etranger",
+      "programmes": [
+        "iit-architecture"
+      ],
+      "categorie": "etranger",
+      "langue": null,
+      "devise": "EUR",
+      "source": {
+        "document": "DC-RF-01",
+        "date": "2026-07-01",
+        "version": "01"
+      },
+      "annees": [
+        {
+          "annee": 1,
+          "droit_inscription": 800,
+          "scolarite": 2500,
+          "total": 3300,
+          "modes_paiement": {
+            "mensuel": null,
+            "trimestriel": null,
+            "semestriel": [
+              1250,
+              1250
+            ]
+          }
+        },
+        {
+          "annee": 2,
+          "droit_inscription": 800,
+          "scolarite": 2665,
+          "total": 3465,
+          "modes_paiement": {
+            "mensuel": null,
+            "trimestriel": null,
+            "semestriel": [
+              1365,
+              1300
+            ]
+          }
+        },
+        {
+          "annee": 3,
+          "droit_inscription": 800,
+          "scolarite": 2838,
+          "total": 3638,
+          "modes_paiement": {
+            "mensuel": null,
+            "trimestriel": null,
+            "semestriel": [
+              1438,
+              1400
+            ]
+          }
+        },
+        {
+          "annee": 4,
+          "droit_inscription": 800,
+          "scolarite": 3019.9,
+          "total": 3819.9,
+          "modes_paiement": {
+            "mensuel": null,
+            "trimestriel": null,
+            "semestriel": [
+              1519.9,
+              1500
+            ]
+          }
+        },
+        {
+          "annee": 5,
+          "droit_inscription": 800,
+          "scolarite": 3019.9,
+          "total": 3819.9,
+          "modes_paiement": {
+            "mensuel": null,
+            "trimestriel": null,
+            "semestriel": [
+              1519.9,
+              1500
+            ]
+          }
+        },
+        {
+          "annee": 6,
+          "droit_inscription": 800,
+          "scolarite": 3019.9,
+          "total": 3819.9,
+          "modes_paiement": {
+            "mensuel": null,
+            "trimestriel": null,
+            "semestriel": [
+              1519.9,
+              1500
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "mention": "Les montants sont issus des grilles financières de l'IIT. Les valeurs non renseignées ne doivent pas être estimées."
+}
