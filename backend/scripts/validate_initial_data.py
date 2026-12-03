@@ -63,20 +63,29 @@ class EstablishmentRecord(SeedEntity):
 
 
 class ProgramData(StrictModel):
+    """SA-12 fixture rules aligned with Tasnime's FormationCreate schema."""
+
     code_parcours: str = Field(min_length=1, max_length=40)
-    type_parcours: str = Field(min_length=1, max_length=30)
-    titre: str = Field(min_length=1, max_length=200)
-    duree_semestres: int = Field(gt=0, le=32767)
+    type_parcours: str = Field(min_length=2, max_length=30)
+    titre: str = Field(min_length=2, max_length=200)
+    duree_semestres: int = Field(ge=1, le=20)
     resume: str = Field(min_length=1)
     objectifs_pedagogiques: str | None = None
     debouches: str | None = None
     modalite: str = Field(min_length=1, max_length=50)
     langue_enseignement: str = Field(min_length=1, max_length=50)
-    tags_interets: list[str] = Field(min_length=1)
+    tags_interets: list[str] = Field(default_factory=list)
     statut: Literal["BROUILLON", "PUBLIE", "ARCHIVE"]
     source_reference: str = Field(min_length=1, max_length=255)
     source_url: str | None = Field(default=None, max_length=255)
     derniere_synchro_at: datetime | None = None
+
+    @field_validator("type_parcours")
+    @classmethod
+    def type_parcours_en_majuscules(cls, value: str) -> str:
+        if value != value.upper():
+            raise ValueError("type_parcours must be uppercase, as required by SA-12")
+        return value
 
 
 class ProgramRecord(SeedEntity):
@@ -85,12 +94,14 @@ class ProgramRecord(SeedEntity):
 
 
 class AdmissionCriteriaData(StrictModel):
+    """Admission fields follow Tasnime's defaults and numeric bounds."""
+
     niveau_requis: str = Field(min_length=1, max_length=100)
-    filieres_acceptees: list[str] = Field(min_length=1)
-    score_ou_moyenne_min: Decimal | None = Field(default=None, max_digits=5, decimal_places=2)
+    filieres_acceptees: list[str] = Field(default_factory=list)
+    score_ou_moyenne_min: Decimal | None = Field(default=None, ge=0, le=999.99, max_digits=5, decimal_places=2)
     prerequis_matieres: str | None = None
     modalites_admission: str | None = None
-    priorite: int = Field(ge=-32768, le=32767)
+    priorite: int = Field(default=1, ge=1, le=32767)
 
 
 class AdmissionCriteriaRecord(SeedEntity):

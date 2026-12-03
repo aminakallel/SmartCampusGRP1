@@ -52,8 +52,9 @@ def test_criteria_and_rag_plan_never_invents_unique_keys() -> None:
     assert len(criteria) == 2
     assert not rag
     assert all(item.conflict_columns == () for item in criteria)
-    assert all(item.strategy == "insert_requires_idempotency_decision" for item in criteria)
-    assert all("UNIQUE key" in item.blockers[0] for item in criteria)
+    assert all(item.strategy == "reuse_exact_criteria_under_advisory_lock" for item in criteria)
+    assert all(item.idempotent and not item.blockers for item in criteria)
+    assert any("Criteria exact-match reuse" in blocker for blocker in plan.blockers)
     assert all("id" not in item.values and "id" in item.generated_columns for item in criteria)
 
 

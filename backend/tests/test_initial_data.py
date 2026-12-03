@@ -229,6 +229,68 @@ def test_fixture_rejects_missing_required_sa12_program_fields(field: str, bad_va
         validate_initial_data(payload)
 
 
+def test_fixture_accepts_tasnime_optional_catalogue_lists_as_empty() -> None:
+    payload = _payload()
+    payload["formations_parcours"][0]["data"]["tags_interets"] = []
+    payload["criteres_admission"][0]["data"]["filieres_acceptees"] = []
+
+    fixture = validate_initial_data(payload)
+
+    assert fixture.formations_parcours[0].data.tags_interets == []
+    assert fixture.criteres_admission[0].data.filieres_acceptees == []
+
+
+@pytest.mark.parametrize("duration", [1, 20])
+def test_fixture_accepts_tasnime_duration_limits(duration: int) -> None:
+    payload = _payload()
+    payload["formations_parcours"][0]["data"]["duree_semestres"] = duration
+
+    assert validate_initial_data(payload).formations_parcours[0].data.duree_semestres == duration
+
+
+@pytest.mark.parametrize("duration", [0, 21, 32768])
+def test_fixture_rejects_duration_outside_tasnime_model(duration: int) -> None:
+    payload = _payload()
+    payload["formations_parcours"][0]["data"]["duree_semestres"] = duration
+
+    with pytest.raises(InitialDataError, match="validation failed"):
+        validate_initial_data(payload)
+
+
+@pytest.mark.parametrize("score", [0, 999.99])
+def test_fixture_accepts_tasnime_score_limits(score: float) -> None:
+    payload = _payload()
+    payload["criteres_admission"][0]["data"]["score_ou_moyenne_min"] = score
+
+    assert validate_initial_data(payload).criteres_admission[0].data.score_ou_moyenne_min == Decimal(str(score))
+
+
+@pytest.mark.parametrize("score", [-0.01, 1000])
+def test_fixture_rejects_score_outside_tasnime_model(score: float) -> None:
+    payload = _payload()
+    payload["criteres_admission"][0]["data"]["score_ou_moyenne_min"] = score
+
+    with pytest.raises(InitialDataError, match="validation failed"):
+        validate_initial_data(payload)
+
+
+@pytest.mark.parametrize("priority", [0, -1, 32768])
+def test_fixture_rejects_priority_outside_tasnime_model(priority: int) -> None:
+    payload = _payload()
+    payload["criteres_admission"][0]["data"]["priorite"] = priority
+
+    with pytest.raises(InitialDataError, match="validation failed"):
+        validate_initial_data(payload)
+
+
+def test_fixture_rejects_non_uppercase_program_type() -> None:
+    payload = _payload()
+    payload["formations_parcours"][0]["data"]["type_parcours"] = "Licence"
+
+    with pytest.raises(InitialDataError, match="validation failed"):
+        validate_initial_data(payload)
+
+
 def _sample_rag_record() -> dict:
     return {
         "seed_key": "rag_demo_iit_programme",

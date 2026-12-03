@@ -48,7 +48,7 @@ class PlannedWrite:
 
     @property
     def idempotent(self) -> bool:
-        return bool(self.conflict_columns) and not self.blockers
+        return (bool(self.conflict_columns) or self.strategy == "reuse_exact_criteria_under_advisory_lock") and not self.blockers
 
 
 @dataclass(frozen=True)
@@ -101,7 +101,7 @@ def build_initial_data_plan(
         writes.append(PlannedWrite(
             table="criteres_admission",
             fixture_key=record.seed_key,
-            strategy="insert_requires_idempotency_decision",
+            strategy="reuse_exact_criteria_under_advisory_lock",
             values=_values(record.data),
             generated_columns=("id",),
             foreign_key_lookups={
@@ -111,9 +111,6 @@ def build_initial_data_plan(
                     fixture_value=record.parcours_code_ref,
                 )
             },
-            blockers=(
-                "SA-12 defines no UNIQUE key for criteria; a repeatable UPSERT key is not approved.",
-            ),
         ))
 
     for record in data.documents_catalogue_rag:
@@ -228,7 +225,8 @@ def build_initial_data_plan(
         "Plan only: no SQL is generated or executed by this module.",
         "SA-12 migration and its PostgreSQL schema must be available and validated before catalogue writes.",
         "The candidate account needs the approved mot_de_passe_hash provider.",
-        "Criteria and RAG records need team-approved idempotency keys before a reusable seed can write them.",
+        "Criteria exact-match reuse does not enforce uniqueness against unrelated writers; only this loader is serialized.",
+        "RAG records still need a team-approved idempotency strategy before writes.",
     )
     return InitialDataPlan(
         writes=tuple(writes),
