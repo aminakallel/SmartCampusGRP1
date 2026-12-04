@@ -1,90 +1,67 @@
-# Rapport QA — SA-22 (QA des API)
+# Rapport QA — SA-22 (fiabilité des API)
 
-Date de validation : 24 novembre 2026
+Date de cette mise à jour : 4 décembre 2026
 Branche : `yasmin`
-Verdict : **DONE pour le lot d'API actuellement livré, conformément à la QA progressive; les scénarios des API non encore livrées restent préparés pour les prochains incréments.**
+Verdict : **PARTIAL** — les tests valident les endpoints catalogue livrés, y compris leur lecture PostgreSQL réelle. Les API métier non implémentées et leurs autorisations restent hors couverture.
 
-## Exigences et périmètre vérifiable
+## Exigence déterminante
 
-La répartition Sprint 1 (fiche SA-22, page 4) demande de vérifier le fonctionnement et la sécurité des API : codes HTTP, validation, erreurs, droits d'accès, données retournées et cas limites; produire une collection de tests (Postman/pytest), un rapport d'anomalies et des preuves de correction. Elle demande de préparer les scénarios avant disponibilité des endpoints puis de les exécuter au fur et à mesure. Elle identifie des dépendances envers les API catalogue/auth (Tasnime), sessions/comptes (Manar) et règles d'accès/endpoints métier (Amina). Aucun critère Jira plus détaillé distinct n'a été trouvé.
+SA-22 doit vérifier les API progressivement. Le professeur a précisé que des API basées uniquement sur des données simulées ne suffisent pas : il faut aussi démontrer la lecture des données du projet depuis PostgreSQL. Les tests mock restent utiles pour les contrats HTTP, mais ne constituent pas cette preuve.
 
-L'inventaire de `app/main.py` confirme uniquement quatre routes API applicatives :
+## Changements préparés
 
-| Route | Comportement implémenté | Couverture/résultat |
-|---|---|---|
-| `GET /health` | Disponibilité du backend | HTTP 200 testé |
-| `GET /health/db` | `SELECT 1`; indisponibilité convertie en 503 | 200 et 503 testés avec connexion simulée; pas une preuve de connexion PostgreSQL réelle |
-| `GET /api/v1/catalogue/programmes` | Liste, filtres établissement/niveau, recherche `q` | HTTP 200, résultats vides, validation 422, limites de recherche, réponse publique testés |
-| `GET /api/v1/catalogue/programmes/{slug}` | Détail d'un élément public | HTTP 200 et 404 (slug inexistant, brouillon/archivé/inactif) testés |
+- `app/catalogue_consultation/repository.py` conserve `MockCatalogueRepository` pour les tests existants et injecte maintenant `PostgresCatalogueRepository` par défaut via `get_db`.
+- `app/catalogue_consultation/postgres_repository.py` lit les lignes publiées de `formations_parcours`, joint `etablissements`, agrège `criteres_admission` dans une seule requête et filtre l’établissement actif et le statut `PUBLIE` en SQL. Les recherches gardent la normalisation insensible aux accents en Python. Les erreurs SQL remontent au handler global, qui renvoie une erreur 500 assainie.
+- `migrations/0005_sa22_catalogue_api.sql` ajoute un `slug` persistant unique et nullable et permet une durée inconnue. Elle est explicitement à appliquer une seule fois. Son diagnostic avant/après identifie les formations publiées qui resteraient sans slug; aucun slug n’est généré et aucune donnée n’est mise à jour ou supprimée. Ces lignes resteront masquées par le repository jusqu’à attribution d’un slug stable approuvé.
+- `scripts/import_catalogue_json.py` vérifie la cible exacte `127.0.0.1:55433/smartcampus_test` avec le pilote `postgresql+psycopg`, exige l’option explicite, puis importe les 33 entrées candidates par codes IIT/ISB. Il prévalide tout le document avant la première requête SQL et rejette les identités en doublon. Il insère sans écrasement, compare tous les champs après conflit et échoue en cas de divergence. La transaction de `main()` est atomique.
+- `tests/test_catalogue_json_import.py` ajoute des cas unitaires pour les mauvaises cibles (dont le port 55432), l’absence de création du moteur en cas de refus, et les identités JSON dupliquées. L’idempotence et le refus de modifier un contenu divergent ont été vérifiés dans les tests PostgreSQL.
+- `tests/test_catalogue_postgres_repository.py` couvre la projection SQL vers API, les critères, les filtres, la recherche accent-insensible et le refus d’un type inconnu.
+- `tests/test_catalogue_postgres_integration.py` contient maintenant 12 cas PostgreSQL HTTP, dont un conflit de slug divergent qui doit préserver les valeurs initiales. Il exige exclusivement `SA22_TEST_DATABASE_URL` ciblant `127.0.0.1:55433/smartcampus_test`, vérifie le schéma attendu et annule sa transaction externe en fin de test. Les sessions HTTP utilisent un savepoint joint à cette transaction. La connexion partagée est utilisée séquentiellement; l’exécution parallèle de ces tests n’est pas prise en charge.
 
-`/docs` et `/openapi.json` sont disponibles et testés, mais ce ne sont pas des API métier. Aucun endpoint d'authentification, d'inscription, de gestion des formations, de dossiers, de QCM, de rendez-vous, de chat, de recommandations ou d'outils internes n'est enregistré dans l'application locale. Aucun faux endpoint n'a été créé.
+Les endpoints restent `GET /api/v1/catalogue/programmes` et `GET /api/v1/catalogue/programmes/{slug}`. Les réponses conservent `id == slug`, les champs publics et leur forme. La durée nulle apparaît comme `À renseigner`; une durée numérique apparaît au format `N semestres`. Les critères non nuls sont rendus dans l’ordre `priorite`, puis ID; sans critère, `prerequis` vaut `[]`. Un débouché texte devient une liste à un élément; valeur absente donne `[]`.
 
-## Scénarios catalogue SA-22
+## Transfert des 33 entrées JSON et limites de provenance
 
-`tests/test_sa22_catalogue_contract.py` définit CAT-01 à CAT-18, soit **22 cas pytest** après paramétrage. Les cas utilisent un dépôt mock isolé et des fichiers JSON temporaires.
+L’inspection statique confirme 33 entrées, réparties entre IIT et ISB. Pour chacune, `id == slug`; toutes les durées sont `À renseigner`; `prerequis` et `debouches` sont vides; `statut` est `publiee`. Le transfert conserve les slugs, noms, établissements, niveaux connus, descriptions, mots-clés, liens et statuts.
 
-| Scénarios | Vérifications | Résultat |
-|---|---|---|
-| CAT-01 à CAT-02 | Filtres sans résultat; niveau inconnu | PASS |
-| CAT-03 (2 cas), CAT-04 (2 cas) | Longueurs normalisées de `q`: 1/101 rejetées, 2/100 acceptées | PASS; les refus sont HTTP 422 avec enveloppe commune |
-| CAT-05 (2 cas) | Recherche dans description et mots-clés | PASS |
-| CAT-06 à CAT-08 | Catalogue vide, schéma public, égalité complète liste/détail | PASS |
-| CAT-09 à CAT-11 | Archives, brouillons et établissement inactif masqués | PASS dans le mock |
-| CAT-12 à CAT-13 | Filtre établissement invalide; lecture publique sans authentification | PASS |
-| CAT-14 | Erreur du repository convertie en 500 assaini | PASS |
-| CAT-15 à CAT-17 | `q` absent; vide/blanc rejeté; espaces autour d'un terme retirés | PASS |
-| CAT-18 | Slug inexistant retourne 404 et l'enveloppe commune | PASS |
+Les données de `programmes.json` restent des données candidates non officiellement vérifiées. L’importeur les marque comme telles dans `source_reference`. Il n’associe aucun programme aux deux formations fictives `DEMO-IIT-INFO-LIC` et `DEMO-ISB-GEST-LIC`. Il résout seulement les établissements IIT/ISB par leur code; ces établissements doivent exister et être actifs.
 
-CAT-09 vérifie le comportement de visibilité défini par la conception SA-12; ce test du mock ne vaut pas confirmation officielle de l'implémentation SA-21 par Roua.
+Le schéma SA-12 exige aussi `modalite` et `langue_enseignement`, absentes du JSON; l’importeur y écrit explicitement `Non renseignée` (valeurs internes non présentées dans l’API). La durée inconnue est enregistrée en `NULL`, sans inventer un nombre. Les prérequis non vides ne sont pas encore transférables vers `criteres_admission` sans règle de conversion approuvée; l’importeur échoue explicitement. Les débouchés vides sont enregistrés en `NULL`; plusieurs débouchés texte ne sont pas acceptés par l’importeur car la colonne actuelle ne peut pas les représenter sans perte.
 
-## Exécutions réelles
+Le niveau est converti uniquement pour les valeurs observées (`Préparatoire`, `Licence`, `Ingénierie`, `Master`, `Architecture`) vers leur forme SQL majuscule explicite. Une valeur inconnue provoque une erreur générique assainie; aucune correspondance implicite n’est inventée.
 
-Exécution dans le venv WSL du projet : Ubuntu 24.04, Python 3.12.3, FastAPI 0.115.12, HTTPX 0.28.1, pytest 8.3.5, Starlette 0.46.2.
+## Résultats d’exécution
 
-| Commande | Résultat |
+Environnement : WSL Ubuntu 24.04.4 (Linux), Python 3.12.3, pytest dans `backend/.venv`.
+
+| Commande | Résultat réel |
 |---|---|
-| `python -m pip check` | `No broken requirements found` |
-| `python -m pytest -v tests/test_sa22_catalogue_contract.py` | **22 passed, 0 failed, 0 skipped, 1 warning** |
-| `python -m pytest -v tests/test_health.py` | **16 passed, 0 failed, 0 skipped, 1 warning** |
-| `python -m pytest -v` après intégration catalogue | **102 passed, 0 failed, 0 skipped, 1 warning** |
+| Validation WSL complète du 4 décembre 2026 | Depuis `backend/` : `PYTHONPATH=. .venv/bin/python -m pytest -v tests/test_catalogue_json_import.py tests/test_catalogue_postgres_repository.py tests/test_catalogue_postgres_integration.py tests/test_catalogue_consultation.py tests/test_sa22_catalogue_contract.py` : **67 passed, 0 failed, 0 skipped**, 1 avertissement Starlette/AnyIO. |
 
-L'avertissement restant provient de Starlette : l'alias `anyio.abc.BlockingPortal` est déprécié en faveur de `anyio.from_thread.BlockingPortal`; il n'a fait échouer aucun test. Les assertions HTTP 422 de `q` ont été exécutées dans CAT-03, CAT-16 et CAT-17 et réussissent. Aucun cas des commandes ci-dessus n'a été ignoré ou bloqué.
+Les 12 tests PostgreSQL ont réellement été exécutés sur `127.0.0.1:55433/smartcampus_test`. Ils couvrent l’import, l’idempotence, le refus d’écraser une ligne divergente, les réponses HTTP list/detail, les filtres, la visibilité, les critères et l’assainissement des erreurs SQL. La fixture échoue en présence de formations publiées préexistantes et annule ses écritures temporaires par rollback. Les deux tests historiques de recherche et de cohérence détail/liste utilisent explicitement `MockCatalogueRepository` avec le JSON local et interdisent l’accès à `get_db`.
 
-Les tests ne se connectent pas à PostgreSQL : DB health et erreurs sont simulées; la suite complète ne lance aucune migration et n'insère aucune donnée. Les résultats antérieurs de 32/93 tests et de 21/98 tests sont des baselines précédentes, remplacées par les résultats ci-dessus pour le code de cette vérification.
+Le résultat de 67 tests confirme le périmètre catalogue livré et les scénarios mock concernés. Il ne prouve pas les fonctionnalités d’API absentes ni des autorisations métier; aucun endpoint métier protégé correspondant n’est disponible dans ce lot.
 
-## Anomalies et preuves de correction
+## Tests non exécutés / preuves manquantes
 
-- La revue QA avait identifié une lacune de couverture : le cas d'un slug inexistant n'était pas testé explicitement. CAT-18 a été ajouté pour vérifier HTTP 404 et l'enveloppe `NOT_FOUND`; le test passe dans les 22 cas catalogue et la suite complète de 99 tests.
-- Aucun défaut de production n'a été reproduit dans les routes actuellement disponibles pendant cette vérification; aucune correction d'API n'a donc été nécessaire.
-- Le plan de tests présentait certains scénarios catalogue déjà exécutés comme encore prêts/en attente. `CONTRACT_TEST_PLAN.md` a été ajusté pour distinguer la couverture réelle des scénarios différés.
-- La relance de clôture du 24 novembre 2026 après intégration catalogue confirme `pip check` propre et **102 passed, 0 failed, 0 skipped**. La seule observation restante est l'avertissement de dépréciation Starlette/AnyIO décrit ci-dessus.
+- Les 12 tests PostgreSQL d’intégration et les deux tests historiques utilisant `MockCatalogueRepository` ont été exécutés avec succès; ils font partie du résultat global **67 passed, 0 failed, 0 skipped**, avec 1 avertissement Starlette/AnyIO.
+- La suite Backend complète n’a pas été exécutée dans cette validation.
+- Les autorisations métier réelles ne sont pas couvertes tant que les API protégées correspondantes ne sont pas livrées.
+- Les données de `programmes.json` restent candidates et non officiellement vérifiées; les tests ne leur confèrent pas un statut officiel.
+- Le PostgreSQL principal sur le port 55432 n’a pas été utilisé pour cette validation.
 
-## Codes HTTP et erreurs
+## Reproduction de la validation effectuée
 
-- **200** : santé et routes GET catalogue; contenu public et cohérence liste/détail vérifiés.
-- **400, 401, 403, 503** : enveloppe testée via des routes temporaires dédiées au test du handler; cela vérifie l'infrastructure commune, pas une authentification ou une permission métier réelle. Le 400 CORS est également testé comme réponse du middleware.
-- **404** : route inconnue et catalogue (ressource absente ou non visible); enveloppe `NOT_FOUND` vérifiée.
-- **405** : méthode incorrecte sur santé; enveloppe commune vérifiée.
-- **422** : validation query catalogue et endpoint temporaire de validation; enveloppe `VALIDATION_ERROR` et absence d'écho de la valeur soumise vérifiées.
-- **500** : exception inattendue et défaillance du repository mock; message public générique, détails privés et secret non divulgués.
-- **201** : non applicable aux routes réellement disponibles, car aucune route POST métier n'est enregistrée.
+La validation exécutée dans WSL Ubuntu 24.04.4 depuis `backend/` se reproduit exactement avec :
 
-Les routes catalogue sont publiques et leur accès sans authentification est testé. Les tests 401/403 génériques ne démontrent pas les règles par rôle d'une API protégée; aucun endpoint protégé n'est livré sur `yasmin`, donc cette vérification n'est pas applicable au lot exécuté et reste explicitement prévue pour l'incrément où ces routes seront disponibles.
+```bash
+PYTHONPATH=. .venv/bin/python -m pytest -v tests/test_catalogue_json_import.py tests/test_catalogue_postgres_repository.py tests/test_catalogue_postgres_integration.py tests/test_catalogue_consultation.py tests/test_sa22_catalogue_contract.py
+```
 
-## Divergences et dépendances d'équipe
+Pour cette validation, les migrations requises avaient déjà été préparées et appliquées sur la base isolée `127.0.0.1:55433/smartcampus_test`. Ne les rejouez pas pour reproduire les tests. `SA22_TEST_DATABASE_URL` doit cibler exactement cette base; les tests refusent une autre cible, ne démarrent pas Docker et n’appliquent aucune migration.
 
-- Le catalogue local utilise `/api/v1/catalogue/programmes`, un détail par `slug` et le filtre `niveau`. Le contrat SA-5 mentionne `/api/v1/formations`, un identifiant et `cycle`; le contrat de routes définitif reste à confirmer avec Roua/Tasnime/Amina. Aucune convention n'a été changée ici.
-- La référence candidate SA-21 est le snapshot `origin/feature/SA-21-catalogue-consultation` au commit `1be54c7dd5df0e259f06ad75fcec614cb3193516`, sans confirmation officielle de Roua.
-- Le repository catalogue reste un mock JSON. L'intégration au schéma SA-12/PostgreSQL et la vérification des établissements réellement actifs ne sont pas couvertes.
-- Les API d'authentification et permissions, de gestion SA-20, de dossiers, QCM, rendez-vous, conversations et outils internes ne sont pas enregistrées sur `yasmin`. Leurs scénarios sont préparés dans le plan de tests et seront exécutés lors de leur livraison, comme demandé par le principe officiel progressif. Leurs réponses 201, erreurs métier 400, 401/403 réels, validations et cas limites ne sont donc pas présentées comme testées dans cet incrément.
-- Les formats communs, les IDs, la visibilité et les routes de ces API doivent suivre les contrats confirmés de SA-5, SA-12, SA-13, SA-20 et SA-21.
+## Verdict et actions restantes
 
-## Modifications de cette validation
+La validation WSL rapportée est **67 passed, 0 failed, 0 skipped**, avec un avertissement Starlette/AnyIO. Les 12 tests PostgreSQL ont été exécutés sur la base isolée indiquée. La suite Backend complète et les autorisations des API métier ne sont pas validées. Les données candidates ne sont pas officiellement vérifiées.
 
-- `tests/test_sa22_catalogue_contract.py` : ajout de CAT-18 pour le slug inexistant.
-- `tests/CONTRACT_TEST_PLAN.md` : inventaire corrigé des routes présentes et séparation de la couverture exécutée des scénarios en attente.
-- `QA_SA22_REPORT.md` : résultats exacts des exécutions ci-dessus et limites actualisées.
-
-## Verdict
-
-**SA-22 : DONE pour le lot actuellement livré, au sens de la fiche Sprint 1 qui demande une QA progressive.** Les routes disponibles ont été testées et documentées, les scénarios des API non encore livrées sont préparés sans être présentés comme exécutés, et les limites sont consignées. Après ajout des tests positifs SA-21, la suite backend compte 102 tests réussis, sans échec ni test ignoré. Les contrôles de rôles sur endpoints protégés et les autres API restent un travail QA futur, déclenché par leurs livraisons; ils ne sont pas revendiqués comme validés ici. La référence SA-21 et certaines conventions partagées doivent encore être confirmées pour l'intégration d'équipe. Aucune intégration PostgreSQL n'a été testée dans cette exécution.
+**SA-22 reste PARTIAL.** Les tests valident le périmètre catalogue actuellement livré, mais ne prouvent pas les fonctionnalités API non implémentées, notamment les autorisations métier. Toute donnée transférée depuis le JSON doit rester identifiée comme candidate non officiellement vérifiée.
