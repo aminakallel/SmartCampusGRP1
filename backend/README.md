@@ -1,102 +1,61 @@
-# SmartCampus AI Backend
+# Backend — Sessions visiteur, mémoire et rattachement
 
-FastAPI foundation for Sprint 1 tasks SA-7, SA-9, SA-16, SA-18 and SA-22. The current application exposes health endpoints and catalogue consultation. Shared business schemas, authentication and additional APIs remain subject to their team contracts.
+Ce backend fournit une API minimale pour créer, lire et expirer une session visiteur sans compte. Il utilise actuellement un stockage simulé en mémoire, conformément au plan de travail si la base de données n’est pas prête.
 
-## Local Docker Compose startup
+## Contrat
 
-Requires Docker Desktop or Docker Engine with Docker Compose v2. From this directory, preserve any existing `.env`; create it from the example only when it is absent, and replace the local password placeholder privately:
+- POST /api/v1/sessions/visiteur crée une session temporaire.
+- GET /api/v1/sessions/visiteur lit la session fournie dans l’en-tête X-Session-ID.
+- DELETE /api/v1/sessions/visiteur expire immédiatement la session fournie dans X-Session-ID.
+- Les identifiants de session sont des UUID v4, conformément au modèle SA-13 et au contrat d’authentification visiteur SA-5.
+- Le conversation_id suit provisoirement la forme conv_<UUID v4>, inspirée de l’exemple conv_102 du contrat SA-5 ; il reste ajustable après validation de l’équipe.
+- La durée par défaut est de 24 heures ; elle peut être changée avec GUEST_SESSION_TTL_SECONDS.
+- Les sessions inconnues ou expirées retournent une erreur 404 dans l’enveloppe d’erreur SA-5.
 
-```powershell
-if (!(Test-Path .env)) { Copy-Item .env.example .env }
-docker compose up -d --build db backend
-docker compose ps
-```
+Le stockage en mémoire est local au processus : un redémarrage efface les sessions et plusieurs workers ne partagent pas le même état. Il sert de base de développement et doit être remplacé par PostgreSQL ou un cache partagé avant un déploiement multi-processus.
 
-Compose starts only PostgreSQL and the Backend. PostgreSQL uses `postgres:16-alpine`, is published on `127.0.0.1:55432`, and persists its files in the `postgres_data` volume (currently `backend_postgres_data` for this project). The Backend listens on port 8000 and connects to PostgreSQL at the internal Compose address `db:5432`. Compose waits for the database healthcheck before starting the Backend.
+## Contrat commun SA-25 / SA-26 / SA-29
 
-Wait for the DB health status to become `healthy`, then verify:
+- SA-25 crée l'identifiant de session UUID v4, le `conversation_id` opaque et l'expiration (24 h par défaut).
+- SA-26 est initialisée avec les mêmes `session_id`, `conversation_id` et `expires_at`. L'ajout d'un message ne crée pas de session arbitraire et ne prolonge pas son expiration. La mémoire conserve les 20 derniers messages.
+- La suppression d'une session SA-25 supprime aussi la mémoire SA-26 associée.
+- SA-29 expose `POST /api/v1/chat/rattacher`, avec `X-Session-ID` et Bearer. L'identifiant de compte vient de la dépendance d'authentification et ne peut pas être envoyé dans le corps.
+- Les sessions invitées et la mémoire de conversation restent simulées en mémoire. Les comptes SA-28 sont persistés dans PostgreSQL par le dépôt SA-13; le rattachement SA-29 ne persiste pas encore dans `session_visiteur`.
 
-```bash
-curl -i http://localhost:8000/health
-curl -i http://localhost:8000/health/db
-```
+Le stockage des messages est porté par SA-26; SA-25 reste propriétaire des identifiants et de l'expiration de la session.
 
-Swagger is available at `http://localhost:8000/docs`. To stop the containers while keeping them available for the next start, use `docker compose stop`. Do not use `docker compose down -v`: it removes the named volume and its database files.
+## SA-28 — Authentification
 
-## Run FastAPI directly on the host
+- `POST /api/v1/auth/register` crée uniquement un compte candidat (`201`); un `session_id` UUID v4 est facultatif et peut être rattaché après l'inscription.
+- `POST /api/v1/auth/login` vérifie l'email/mot de passe et émet un nouveau JWT; il accepte aussi un `session_id` facultatif pour le rattacher après connexion.
+- `GET /api/v1/auth/me` renvoie l'utilisateur correspondant au Bearer token validé.
+- Rôles SA-13 pris en charge : `candidat` et `admin`. L'inscription publique ne peut jamais attribuer le rôle admin.
+- Les dépendances `require_candidate`, `require_admin` et `require_roles(...)` protègent les opérations selon le rôle courant lu depuis le dépôt.
+- Les mots de passe sont hashés avec PBKDF2-HMAC-SHA256; seuls les hashes sont conservés. Les JWT HS256 contiennent `sub`, `email`, `role`, `iss`, `iat`, `exp` et `jti`.
+- Les comptes utilisent `public.utilisateur` via `PostgresUserRepository`; `DATABASE_URL` est obligatoire. Le mode mémoire n'est disponible qu'en mettant explicitement `AUTH_USE_IN_MEMORY=true` pour les tests locaux; ne jamais l'activer en production.
+- Le secret JWT n'a pas de valeur par défaut et les valeurs d'exemple sont refusées. Configurer `JWT_SECRET` avec une valeur aléatoire d'au moins 32 octets dans les secrets de déploiement, `JWT_ISSUER` (facultatif, défaut `smartcampus-api`) et `JWT_ACCESS_TOKEN_TTL_SECONDS` (facultatif, défaut 900, maximum 86400) avant d'utiliser `/auth`.
 
-Requires Python 3.12+ and a PostgreSQL cluster whose major version matches the installed PostgreSQL tools. On this workstation, local development uses the existing SmartCampus-only PostgreSQL 12 cluster; Docker Compose uses PostgreSQL 16.
+La gestion d'un administrateur doit être faite par un provisionnement contrôlé; aucune route publique ne permet de créer ou promouvoir un admin.
 
-```powershell
-cd backend
-py -m venv .venv
-.\.venv\Scripts\Activate.ps1
-python -m pip install -r requirements.txt
-if (!(Test-Path .env)) { Copy-Item .env.example .env }
-uvicorn app.main:app --reload
-```
+## Lancement local
 
-The health route is `GET /health`; Swagger is at `/docs`, and the OpenAPI JSON is at `/openapi.json`. API health does not depend on the database. `GET /health/db` runs `SELECT 1` and returns HTTP 503 when the database is unavailable. Configuration is loaded from `.env` or process environment. A local URL using port 5432 is rejected because that port is reserved for PostgreSQL Odoo on this workstation.
+Depuis le répertoire backend :
 
-API errors use the SA-5 envelope `{ "error": { "code": "...", "message": "...", "details": {} } }`. Validation responses omit submitted input values, which can contain passwords or tokens.
+    python -m pip install -r requirements.txt
+    # Générer une clé et l'enregistrer dans le gestionnaire de secrets du déploiement.
+    python -c "import secrets; print(secrets.token_urlsafe(48))"
+    # Appliquer backend/migrations/0001_users_profiles.sql sur la base PostgreSQL cible.
+    # Définir DATABASE_URL et JWT_SECRET dans l'environnement, puis :
+    uvicorn app.main:app
 
-### CORS
+Pour le développement local avec un fichier `.env` ignoré par Git, démarrer avec `uvicorn app.main:app --env-file .env`. Ne jamais commiter ce fichier. En production, injecter `DATABASE_URL` et `JWT_SECRET` via le gestionnaire de secrets de la plateforme, avec un utilisateur SQL limité aux opérations nécessaires et TLS vers PostgreSQL.
 
-Set `CORS_ORIGINS` to a comma-separated list of explicit frontend origins, for example `http://localhost:3000`. CORS is disabled when the list is empty. Wildcard origins, URL paths and credentials in origins are rejected in every environment; the application never enables credentialed cross-origin requests.
+Documentation OpenAPI : /docs. Vérification de disponibilité : /health.
 
-## Docker Compose configuration
+## Tests
 
-The Compose file reads configuration from `.env` and declares the Backend and PostgreSQL services on a private bridge network. The host-side DB port is 55432; the Backend uses `db:5432` internally. PostgreSQL and Backend have separate healthchecks, and Backend startup depends on the DB healthcheck. The Compose fallback password is a development placeholder only and must be replaced for local use; it is not suitable for deployment.
+Depuis le répertoire backend (tests unitaires en mémoire) :
 
-## Database
+    python -m pytest -v
 
-SQLAlchemy engine, declarative `Base`, and request-scoped `get_db` live in `app/db/database.py`. The host-side URL uses `postgresql+psycopg://` with `127.0.0.1:55432`; Compose supplies its internal `db:5432` URL to the container. The SQL migration files are not applied automatically by Compose. `migrations/0000_enable_extensions.sql` is a technical prerequisite for `pgcrypto` and `vector`; it creates no application tables and must not be run unless both extensions are available and the migration is explicitly approved. The current Compose image is PostgreSQL 16 Alpine without pgvector; changing the image requires checking compatibility with the existing persistent volume.
-
-On the current Windows workstation, the existing SmartCampus-only test cluster is in `.smartcampus_pgdata` and listens on `127.0.0.1:55432`. Start or verify it from `backend` with `.\scripts\start_smartcampus_postgres.ps1`. The script checks that the initialized cluster exists and that the PostgreSQL major version matches; it does not initialize, delete, or target the Odoo cluster. It uses the installed PostgreSQL bin directory or `SMARTCAMPUS_PG_BIN` when set. The cluster data directory and credentials are local-only and ignored by Git. Do not run `initdb` against an existing cluster.
-
-For host-run development, start the SmartCampus cluster script first, then Uvicorn. Compose uses the internal hostname `db:5432`; its environment overrides the host-local `.env` URL inside the container.
-
-## Demo seed data
-
-From `backend` (with the environment active and PostgreSQL reachable), run:
-
-```powershell
-python -m scripts.seed_demo
-```
-
-The script validates the fixture document and each record before opening a database transaction. It writes only to isolated `smartcampus_demo.seed_records` and is safe to rerun. All examples are fictitious. Program levels, durations and admission details are marked for validation; none are official IIT/ISB information. Map the fields into team models only after schema coordination. The JSON validator is a demo-data contract, not a replacement for the catalogue or user schemas.
-
-## Backup and restore (local SmartCampus cluster)
-
-These are manual, non-destructive examples for the isolated SmartCampus database at port 55432. They prompt for the database password rather than putting it in the command line. Use PostgreSQL tools compatible with the server version. Do not point them to port 5432 or the Odoo data directory.
-
-```powershell
-$pgBin = if ($env:SMARTCAMPUS_PG_BIN) { $env:SMARTCAMPUS_PG_BIN } else { 'C:\Program Files\Odoo 19.0.20260202\PostgreSQL\bin' }
-New-Item -ItemType Directory -Force .\backups | Out-Null
-$backup = Join-Path (Resolve-Path .\backups) ("smartcampus_" + (Get-Date -Format 'yyyyMMdd_HHmmss') + '.dump')
-& (Join-Path $pgBin 'pg_dump.exe') --format=custom --host=127.0.0.1 --port=55432 --username=smartcampus --dbname=smartcampus --file=$backup --password
-```
-
-To rehearse a restore without replacing the live database, create a new, unused database name such as `smartcampus_restore_test` and restore without `--clean` or `--create`:
-
-```powershell
-& (Join-Path $pgBin 'createdb.exe') --host=127.0.0.1 --port=55432 --username=smartcampus --password smartcampus_restore_test
-& (Join-Path $pgBin 'pg_restore.exe') --no-owner --host=127.0.0.1 --port=55432 --username=smartcampus --dbname=smartcampus_restore_test --password $backup
-```
-
-The restore commands above are documentation only; no backup or restore was run during the latest QA work.
-
-## Tests and QA
-
-From `backend` with `.venv` active, run `python -m pip check` and `python -m pytest -v`. Unit tests use FastAPI `TestClient` and mocks; no seed is executed and no database rows are changed. See [tests/README.md](tests/README.md), [QA_REPORT.md](QA_REPORT.md) and [SPRINT1_AUDIT_REPORT.md](SPRINT1_AUDIT_REPORT.md).
-
-## Team schema integration status
-
-See [SCHEMA_MAPPING_PROPOSAL.md](SCHEMA_MAPPING_PROPOSAL.md) for the column/key comparison and decisions awaiting Manar, Tasnime and Amina. See [tests/CONTRACT_TEST_PLAN.md](tests/CONTRACT_TEST_PLAN.md) for business API scenarios that are planned but not implemented or executed. Do not run the existing staging seed as if it were a production/team-schema seed.
-
-## Integration points
-
-- `Base`, engine and `get_db` are infrastructure hooks for team-owned ORM models.
-- Catalogue consultation currently reads its available JSON data; it is not a PostgreSQL-backed catalogue repository.
-- User/profile migration files exist but are not automatically applied at startup. Other team-owned business schemas and persistence integrations must follow their approved contracts.
-- The Frontend uses mock data by default. Its current catalogue URL prefix differs from the Backend prefix; see `../README.md` and `../frontend/README.md`.
+Le test réel de persistance SQL est activé uniquement avec `TEST_DATABASE_URL` pointant sur une base PostgreSQL jetable après application de la migration SA-17. Il crée puis supprime un compte de test et contrôle inscription, lecture depuis une nouvelle instance du dépôt, connexion et validation du JWT depuis la ligne SQL persistée.
