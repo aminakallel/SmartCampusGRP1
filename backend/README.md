@@ -1,61 +1,76 @@
-# Backend — Sessions visiteur, mémoire et rattachement
+# SmartCampus AI : API du catalogue (SA-20)
 
-Ce backend fournit une API minimale pour créer, lire et expirer une session visiteur sans compte. Il utilise actuellement un stockage simulé en mémoire, conformément au plan de travail si la base de données n’est pas prête.
+API FastAPI de gestion du catalogue de formations, basée sur le modèle SA-12
+(établissements, formations/parcours, critères d'admission).
 
-## Contrat
+- **Aucune base de données** : les données sont gardées en mémoire et disparaissent à l'arrêt du serveur.
+  Les établissements IIT (id 1) et ISB (id 2) sont créés au démarrage.
+- Architecture en couches : routes -> service -> repository.
+- Écriture réservée au rôle `admin`. Authentification TEMPORAIRE par l'en-tête `X-Role`
+  (`visiteur`, `candidat`, `admin`) : le JWT sera fourni par SA-28 (seule `get_current_role()` changera).
 
-- POST /api/v1/sessions/visiteur crée une session temporaire.
-- GET /api/v1/sessions/visiteur lit la session fournie dans l’en-tête X-Session-ID.
-- DELETE /api/v1/sessions/visiteur expire immédiatement la session fournie dans X-Session-ID.
-- Les identifiants de session sont des UUID v4, conformément au modèle SA-13 et au contrat d’authentification visiteur SA-5.
-- Le conversation_id suit provisoirement la forme conv_<UUID v4>, inspirée de l’exemple conv_102 du contrat SA-5 ; il reste ajustable après validation de l’équipe.
-- La durée par défaut est de 24 heures ; elle peut être changée avec GUEST_SESSION_TTL_SECONDS.
-- Les sessions inconnues ou expirées retournent une erreur 404 dans l’enveloppe d’erreur SA-5.
+## Lancer (Windows, cmd, depuis le dossier backend)
 
-Le stockage en mémoire est local au processus : un redémarrage efface les sessions et plusieurs workers ne partagent pas le même état. Il sert de base de développement et doit être remplacé par PostgreSQL ou un cache partagé avant un déploiement multi-processus.
+    python -m venv .venv
+    .venv\Scripts\activate
+    pip install -r requirements.txt
+    pytest
+    uvicorn app.main:app --reload
 
-## Contrat commun SA-25 / SA-26 / SA-29
+Documentation interactive : http://127.0.0.1:8000/docs
 
-- SA-25 crée l'identifiant de session UUID v4, le `conversation_id` opaque et l'expiration (24 h par défaut).
-- SA-26 est initialisée avec les mêmes `session_id`, `conversation_id` et `expires_at`. L'ajout d'un message ne crée pas de session arbitraire et ne prolonge pas son expiration. La mémoire conserve les 20 derniers messages.
-- La suppression d'une session SA-25 supprime aussi la mémoire SA-26 associée.
-- SA-29 expose `POST /api/v1/chat/rattacher`, avec `X-Session-ID` et Bearer. L'identifiant de compte vient de la dépendance d'authentification et ne peut pas être envoyé dans le corps.
-- Les sessions invitées et la mémoire de conversation restent simulées en mémoire. Les comptes SA-28 sont persistés dans PostgreSQL par le dépôt SA-13; le rattachement SA-29 ne persiste pas encore dans `session_visiteur`.
+## Tester avec Swagger
 
-Le stockage des messages est porté par SA-26; SA-25 reste propriétaire des identifiants et de l'expiration de la session.
+Les routes d'écriture demandent le champ `x-role` = `admin`.
 
-## SA-28 — Authentification
+1. `POST /api/v1/formations` (x-role = admin, `etablissement_id` = 1) : 201, statut BROUILLON.
+2. `GET /api/v1/formations` sans rôle : liste vide (seules les formations PUBLIE sont publiques).
+3. `PATCH /api/v1/formations/1` avec `{"statut": "PUBLIE"}` (admin) : la formation devient visible.
+4. `GET /api/v1/formations` sans rôle : la formation apparaît.
+5. `POST /api/v1/formations/1/criteres` (admin) : ajoute un critère d'admission.
+6. `DELETE /api/v1/formations/1` (admin) : ARCHIVE la formation (elle n'est pas effacée).
+7. Erreurs attendues : 403 (pas admin), 404, 409 (code_parcours déjà utilisé), 422 (données invalides),
+   toutes au format `{"error": {"code": "...", "message": "..."}}`.
 
-- `POST /api/v1/auth/register` crée uniquement un compte candidat (`201`); un `session_id` UUID v4 est facultatif et peut être rattaché après l'inscription.
-- `POST /api/v1/auth/login` vérifie l'email/mot de passe et émet un nouveau JWT; il accepte aussi un `session_id` facultatif pour le rattacher après connexion.
-- `GET /api/v1/auth/me` renvoie l'utilisateur correspondant au Bearer token validé.
-- Rôles SA-13 pris en charge : `candidat` et `admin`. L'inscription publique ne peut jamais attribuer le rôle admin.
-- Les dépendances `require_candidate`, `require_admin` et `require_roles(...)` protègent les opérations selon le rôle courant lu depuis le dépôt.
-- Les mots de passe sont hashés avec PBKDF2-HMAC-SHA256; seuls les hashes sont conservés. Les JWT HS256 contiennent `sub`, `email`, `role`, `iss`, `iat`, `exp` et `jti`.
-- Les comptes utilisent `public.utilisateur` via `PostgresUserRepository`; `DATABASE_URL` est obligatoire. Le mode mémoire n'est disponible qu'en mettant explicitement `AUTH_USE_IN_MEMORY=true` pour les tests locaux; ne jamais l'activer en production.
-- Le secret JWT n'a pas de valeur par défaut et les valeurs d'exemple sont refusées. Configurer `JWT_SECRET` avec une valeur aléatoire d'au moins 32 octets dans les secrets de déploiement, `JWT_ISSUER` (facultatif, défaut `smartcampus-api`) et `JWT_ACCESS_TOKEN_TTL_SECONDS` (facultatif, défaut 900, maximum 86400) avant d'utiliser `/auth`.
+## Modèle de données (SA-12)
 
-La gestion d'un administrateur doit être faite par un provisionnement contrôlé; aucune route publique ne permet de créer ou promouvoir un admin.
+**Etablissement** : id, code (unique), nom, ville, site_web, est_actif.
 
-## Lancement local
+**FormationParcours** : id, etablissement_id, code_parcours (unique), type_parcours (LICENCE, PREPA,
+INGENIERIE, etc., en majuscules), titre, duree_semestres (> 0), resume, objectifs_pedagogiques,
+debouches (texte), modalite, langue_enseignement, tags_interets (liste), statut (BROUILLON | PUBLIE |
+ARCHIVE, défaut BROUILLON), source_reference, source_url, derniere_synchro_at.
 
-Depuis le répertoire backend :
+**CritereAdmission** : id, parcours_id, niveau_requis, filieres_acceptees (liste), score_ou_moyenne_min
+(0 à 999.99), prerequis_matieres, modalites_admission, priorite (défaut 1).
 
-    python -m pip install -r requirements.txt
-    # Générer une clé et l'enregistrer dans le gestionnaire de secrets du déploiement.
-    python -c "import secrets; print(secrets.token_urlsafe(48))"
-    # Appliquer backend/migrations/0001_users_profiles.sql sur la base PostgreSQL cible.
-    # Définir DATABASE_URL et JWT_SECRET dans l'environnement, puis :
-    uvicorn app.main:app
+La table `documents_catalogue_rag` (corpus RAG, pgvector) est hors périmètre de SA-20.
 
-Pour le développement local avec un fichier `.env` ignoré par Git, démarrer avec `uvicorn app.main:app --env-file .env`. Ne jamais commiter ce fichier. En production, injecter `DATABASE_URL` et `JWT_SECRET` via le gestionnaire de secrets de la plateforme, avec un utilisateur SQL limité aux opérations nécessaires et TLS vers PostgreSQL.
+## Routes (/api/v1)
 
-Documentation OpenAPI : /docs. Vérification de disponibilité : /health.
+| Méthode | Route | Rôle |
+|---|---|---|
+| POST | /formations | admin |
+| GET | /formations (filtres : etablissement, type_parcours, limit, offset ; statut = admin) | tous |
+| GET | /formations/{id} | tous (PUBLIE) / admin (tous statuts) |
+| PATCH | /formations/{id} | admin |
+| DELETE | /formations/{id} (archive) | admin |
+| GET / POST | /formations/{id}/criteres | tous / admin |
+| GET / PATCH / DELETE | /criteres/{id} | tous / admin / admin |
+| GET | /etablissements | tous |
 
-## Tests
+Règles : visibilité publique = formations PUBLIE d'un établissement actif ; code_parcours unique ;
+l'établissement doit exister et être actif ; DELETE archive au lieu d'effacer.
 
-Depuis le répertoire backend (tests unitaires en mémoire) :
+## Brancher une vraie base plus tard
 
-    python -m pytest -v
+Toute la gestion du stockage est dans `app/repositories/formation_repository.py`
+(classe `InMemoryCatalogueRepository`). Une autre classe avec les mêmes méthodes pourra la remplacer
+dans `app/api/dependencies.py` sans modifier les routes ni le service.
 
-Le test réel de persistance SQL est activé uniquement avec `TEST_DATABASE_URL` pointant sur une base PostgreSQL jetable après application de la migration SA-17. Il crée puis supprime un compte de test et contrôle inscription, lecture depuis une nouvelle instance du dépôt, connexion et validation du JWT depuis la ligne SQL persistée.
+## Points à valider (non tranchés)
+
+- Liste complète des valeurs de `type_parcours` (notamment ISB) : pas de liste fermée pour l'instant.
+- Aucune table de tarifs dans SA-12 alors que SA-19 parle de tarifs officiels.
+- Nom officiel de l'ISB, ville et sites web (données de départ provisoires).
+- Partage des GET des critères avec SA-21 (consultation des conditions d'admission).
