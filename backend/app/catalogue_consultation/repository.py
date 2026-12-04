@@ -5,11 +5,15 @@ This JSON adapter is deliberately replaceable and has no database side effects.
 
 import json
 import unicodedata
-from functools import lru_cache
 from pathlib import Path
 from typing import Protocol
 
+from fastapi import Depends
+from sqlalchemy.orm import Session
+
+from app.db.database import get_db
 from app.catalogue_consultation.schemas import Programme
+from app.catalogue_consultation.postgres_repository import PostgresCatalogueRepository
 
 DATA_FILE = Path(__file__).resolve().parent / "data" / "programmes.json"
 
@@ -73,6 +77,6 @@ class MockCatalogueRepository:
         return next((row for row in self._public() if row.slug == slug), None)
 
 
-@lru_cache
-def get_repository() -> CatalogueRepository:
-    return MockCatalogueRepository()
+def get_repository(db: Session = Depends(get_db)) -> CatalogueRepository:
+    """Use PostgreSQL in the application; tests may override this dependency with the mock."""
+    return PostgresCatalogueRepository(db)
