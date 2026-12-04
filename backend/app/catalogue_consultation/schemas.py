@@ -1,17 +1,34 @@
+<<<<<<< HEAD
 ﻿from datetime import date as Date
 from decimal import Decimal
+=======
+"""Catalogue response and query types derived from the SA-21 candidate.
+
+The public resource remains slug-addressed pending coordination with the SA-12
+SERIAL identifier contract for the shared ``/api/v1/formations`` API.
+"""
+
+>>>>>>> origin/yasmin
 from typing import Literal
 
 from pydantic import BaseModel, Field
 
 Etablissement = Literal["IIT", "ISB"]
 Niveau = Literal["Licence", "Préparatoire", "Ingénierie", "Master", "Architecture"]
+<<<<<<< HEAD
 Statut = Literal["publiee", "brouillon"]
 Devise = Literal["DT", "EUR"]
 
 
 class ProgrammePublic(BaseModel):
     """Ce que l'API de consultation renvoie (sans le statut interne)."""
+=======
+Statut = Literal["BROUILLON", "PUBLIE", "ARCHIVE"]
+
+
+class ProgrammePublic(BaseModel):
+    """Public fields; internal lifecycle status is intentionally omitted."""
+>>>>>>> origin/yasmin
 
     id: str
     slug: str
@@ -27,6 +44,7 @@ class ProgrammePublic(BaseModel):
 
 
 class Programme(ProgrammePublic):
+<<<<<<< HEAD
     """Version complète avec le statut interne."""
 
     statut: Statut = "publiee"
@@ -141,3 +159,8 @@ class TarifsDataISB(BaseModel):
     paiement_comptant: PaiementComptantISB
     programmes: list[ProgrammeTarifISB]
 
+=======
+    """Internal JSON-backed record, including the SA-12 publication status."""
+
+    statut: Statut = "PUBLIE"
+>>>>>>> origin/yasmin
