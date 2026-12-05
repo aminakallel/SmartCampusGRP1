@@ -4,11 +4,7 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
-<<<<<<< HEAD
-    "build": "next build",
-=======
     "build": "next build --webpack",
->>>>>>> origin/yasmin
     "start": "next start",
     "lint": "eslint"
   },
