@@ -9,7 +9,6 @@ from app.auth.models import UserAccount, UserRole
 from app.auth.postgres_repository import DatabaseUnavailable, PostgresUserRepository
 from app.auth.repository import InMemoryUserRepository, UserRepository
 from app.auth.security import InvalidToken, JWTSettings, decode_access_token
-from app.core.config import get_settings
 
 
 _bearer = HTTPBearer(auto_error=False)
@@ -21,8 +20,6 @@ def get_user_repository() -> UserRepository:
     if os.environ.get("AUTH_USE_IN_MEMORY", "").lower() == "true":
         return InMemoryUserRepository()
     database_url = os.environ.get("DATABASE_URL", "").strip()
-    if not database_url:
-        database_url = get_settings().database_url
     if database_url:
         return PostgresUserRepository(database_url)
     raise HTTPException(

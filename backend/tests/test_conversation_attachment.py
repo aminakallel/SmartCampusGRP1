@@ -259,7 +259,10 @@ def test_sa25_sa26_sa29_api_flow_attaches_the_same_history(integrated_client):
     assert attached["conversation_id"] == guest["conversation_id"]
     assert attached["account_id"] == str(account_id)
     assert attached["message_count"] == 2
-    after = client.get(f"/api/v1/memory/sessions/{session_id}").json()
+    after = client.get(
+        f"/api/v1/memory/sessions/{session_id}",
+        headers={"Authorization": f"Bearer {registered['access_token']}"},
+    ).json()
     assert after["messages"] == before["messages"]
     assert after["conversation_id"] == guest["conversation_id"]
     assert after["expires_at"] == guest["expires_at"]
