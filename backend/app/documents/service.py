@@ -23,6 +23,21 @@ class InvalidDocument(Exception):
     pass
 
 
+def _safe_filename(filename: str) -> str:
+    return (re.sub(
+        r"[^A-Za-z0-9_.-]",
+        "_",
+        PureWindowsPath(PurePosixPath(filename).name).name,
+    ) or "document.pdf")[:255]
+
+
+def _validate_pdf(filename: str, data: bytes) -> None:
+    if not data or len(data) > MAX_DOCUMENT_SIZE:
+        raise InvalidDocument("Le fichier doit peser entre 1 octet et 20 Mio.")
+    if not filename.lower().endswith(".pdf") or not data.startswith(b"%PDF-"):
+        raise InvalidDocument("Seuls les fichiers PDF valides sont acceptés.")
+
+
 class DocumentService:
     def __init__(self, session: Session, storage: LocalDocumentStorage | None = None) -> None:
         self.session = session
@@ -50,19 +65,12 @@ class DocumentService:
         creator: UserAccount,
         description: str | None = None,
     ) -> OfficialDocument:
-        if not data or len(data) > MAX_DOCUMENT_SIZE:
-            raise InvalidDocument("Le fichier doit peser entre 1 octet et 20 Mio.")
-        if not filename.lower().endswith(".pdf") or not data.startswith(b"%PDF-"):
-            raise InvalidDocument("Seuls les fichiers PDF valides sont acceptés.")
+        _validate_pdf(filename, data)
         key = uuid4()
         self.storage.save(key, data)
         document = OfficialDocument(
             id=uuid4(), titre=titre, description=description, categorie=categorie,
-            nom_fichier=(re.sub(
-                r"[^A-Za-z0-9_.-]",
-                "_",
-                PureWindowsPath(PurePosixPath(filename).name).name,
-            ) or "document.pdf")[:255],
+            nom_fichier=_safe_filename(filename),
             cle_stockage=str(key),
             type_mime="application/pdf", taille_octets=len(data),
             empreinte_sha256=hashlib.sha256(data).hexdigest(), statut="BROUILLON",
@@ -76,6 +84,38 @@ class DocumentService:
             self.session.rollback()
             self.storage.delete(key)
             raise
+        return document
+
+    def replace_file(
+        self,
+        document_id: UUID,
+        *,
+        filename: str,
+        data: bytes,
+    ) -> OfficialDocument:
+        """Store a new file revision; it must be published again for public access."""
+        document = self.get(document_id)
+        _validate_pdf(filename, data)
+        new_key = uuid4()
+        old_key = UUID(document.cle_stockage)
+        safe_filename = _safe_filename(filename)
+        self.storage.save(new_key, data)
+        try:
+            document.cle_stockage = str(new_key)
+            document.nom_fichier = safe_filename
+            document.type_mime = "application/pdf"
+            document.taille_octets = len(data)
+            document.empreinte_sha256 = hashlib.sha256(data).hexdigest()
+            document.version += 1
+            document.statut = "BROUILLON"
+            document.publie_le = None
+            self.session.commit()
+            self.session.refresh(document)
+        except Exception:
+            self.session.rollback()
+            self.storage.delete(new_key)
+            raise
+        self.storage.delete(old_key)
         return document
 
     def update(self, document_id: UUID, changes: dict) -> OfficialDocument:

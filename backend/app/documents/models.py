@@ -1,7 +1,7 @@
 from datetime import datetime
 from uuid import UUID, uuid4
 
-from sqlalchemy import BigInteger, CheckConstraint, DateTime, String, Text, Uuid, func
+from sqlalchemy import BigInteger, CheckConstraint, DateTime, String, Text, Uuid, func, text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.database import Base
@@ -13,6 +13,7 @@ class OfficialDocument(Base):
         CheckConstraint("length(trim(titre)) > 0", name="ck_documents_officiels_titre"),
         CheckConstraint("taille_octets BETWEEN 1 AND 20971520", name="ck_documents_officiels_taille"),
         CheckConstraint("statut IN ('BROUILLON', 'PUBLIE')", name="ck_documents_officiels_statut"),
+        CheckConstraint("version >= 1", name="ck_documents_officiels_version"),
     )
 
     id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid4)
@@ -22,6 +23,7 @@ class OfficialDocument(Base):
     nom_fichier: Mapped[str] = mapped_column(String(255), nullable=False)
     cle_stockage: Mapped[str] = mapped_column(String(80), nullable=False, unique=True)
     type_mime: Mapped[str] = mapped_column(String(100), nullable=False, default="application/pdf")
+    version: Mapped[int] = mapped_column(nullable=False, default=1, server_default=text("1"))
     taille_octets: Mapped[int] = mapped_column(BigInteger, nullable=False)
     empreinte_sha256: Mapped[str] = mapped_column(String(64), nullable=False)
     statut: Mapped[str] = mapped_column(String(20), nullable=False, default="BROUILLON")

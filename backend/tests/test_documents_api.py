@@ -1,5 +1,5 @@
 from datetime import datetime, timezone
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 from fastapi.testclient import TestClient
@@ -61,6 +61,7 @@ def test_document_lifecycle_upload_metadata_publish_download_unpublish_delete(do
     document = response.json()
     document_id = document["id"]
     assert document["statut"] == "BROUILLON"
+    assert document["version"] == 1
     assert document["empreinte_sha256"]
     assert client.get("/api/v1/documents").json() == []
     assert len(client.get("/api/v1/documents?include_brouillons=true").json()) == 1
@@ -87,6 +88,40 @@ def test_document_lifecycle_upload_metadata_publish_download_unpublish_delete(do
     assert unpublished.json()["publie_le"] is None
     app.dependency_overrides[get_optional_current_user] = lambda: None
     assert client.get(f"/api/v1/documents/{document_id}/file").status_code == 404
+
+
+def test_replacing_file_creates_new_private_draft_version(document_api):
+    client, _service, _admin, _candidate = document_api
+    first_pdf = b"%PDF-1.7\nfirst version\n%%EOF"
+    second_pdf = b"%PDF-1.7\nsecond version\n%%EOF"
+    created = client.post(
+        "/api/v1/documents",
+        data={"titre": "Règlement", "categorie": "Scolarité"},
+        files={"fichier": ("reglement.pdf", first_pdf, "application/pdf")},
+    ).json()
+    document_id = created["id"]
+    published = client.post(f"/api/v1/documents/{document_id}/publish")
+    assert published.status_code == 200
+
+    response = client.put(
+        f"/api/v1/documents/{document_id}/file",
+        files={"fichier": ("reglement-v2.pdf", second_pdf, "application/pdf")},
+    )
+
+    assert response.status_code == 200
+    updated = response.json()
+    assert updated["version"] == 2
+    assert updated["nom_fichier"] == "reglement-v2.pdf"
+    assert updated["empreinte_sha256"] != created["empreinte_sha256"]
+    assert updated["taille_octets"] == len(second_pdf)
+    assert updated["statut"] == "BROUILLON"
+    assert updated["publie_le"] is None
+    app.dependency_overrides[get_optional_current_user] = lambda: None
+    assert client.get(f"/api/v1/documents/{document_id}/file").status_code == 404
+
+    # The revised blob is present in private storage while the previous blob is gone.
+    current = _service.get(UUID(document_id))
+    assert _service.read_file(current) == second_pdf
     assert client.delete(f"/api/v1/documents/{document_id}").status_code == 204
     assert client.get(f"/api/v1/documents/{document_id}/file").status_code == 404
 

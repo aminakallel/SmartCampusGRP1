@@ -46,6 +46,23 @@ async def upload_document(
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
+@router.put("/{document_id}/file", response_model=DocumentOut,
+            summary="Créer une nouvelle version du fichier (administrateur)")
+async def replace_document_file(
+    document_id: UUID,
+    service: ServiceDependency,
+    _admin: AdminDependency,
+    fichier: UploadFile = File(..., description="Nouvelle version PDF, 20 Mio maximum"),
+) -> DocumentOut:
+    data = await fichier.read(20 * 1024 * 1024 + 1)
+    try:
+        return service.replace_file(document_id, filename=fichier.filename or "", data=data)
+    except DocumentNotFound as exc:
+        raise HTTPException(status_code=404, detail="Document introuvable.") from exc
+    except InvalidDocument as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
 @router.get("", response_model=list[DocumentOut], summary="Lister les documents publiés")
 def list_documents(
     service: ServiceDependency,

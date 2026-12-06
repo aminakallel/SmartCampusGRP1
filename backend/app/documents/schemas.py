@@ -24,6 +24,7 @@ class DocumentOut(BaseModel):
     categorie: str
     nom_fichier: str
     type_mime: str
+    version: int
     taille_octets: int
     empreinte_sha256: str
     statut: str
