@@ -66,7 +66,7 @@ class TemporaryMemoryService:
             return None
         now = self._clock()
         self._require_aware(now, "clock")
-        if memory.expires_at <= now:
+        if memory.account_id is None and memory.expires_at <= now:
             self.repository.delete(session_uuid)
             return None
         return memory

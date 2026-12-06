@@ -311,6 +311,37 @@ def test_sa29_api_is_idempotent_and_rejects_account_takeover(integrated_client):
     assert conflict.json()["error"]["code"] == "CONFLICT"
 
 
+def test_attached_history_requires_owning_account_or_admin(integrated_client):
+    client, _application, _session_store, _memory_service = integrated_client
+    guest = client.post("/api/v1/sessions/visiteur").json()
+    session_id = guest["session_id"]
+    client.post(
+        f"/api/v1/memory/sessions/{session_id}/messages",
+        json={"role": "user", "content": "Mon historique privé."},
+    )
+    owner = client.post(
+        "/api/v1/auth/register",
+        json={"email": "history-owner@example.tn", "password": "Password123", "nom": "Owner", "prenom": "Candidate", "session_id": session_id},
+    ).json()
+    owner_headers = {"Authorization": f"Bearer {owner['access_token']}"}
+    assert owner["conversation_rattachee"] is True
+
+    anonymous = client.get(f"/api/v1/memory/sessions/{session_id}")
+    assert anonymous.status_code == 401
+    other = client.post(
+        "/api/v1/auth/register",
+        json={"email": "history-other@example.tn", "password": "Password123", "nom": "Other", "prenom": "Candidate"},
+    ).json()
+    forbidden = client.get(
+        f"/api/v1/memory/sessions/{session_id}",
+        headers={"Authorization": f"Bearer {other['access_token']}"},
+    )
+    assert forbidden.status_code == 403
+    own = client.get(f"/api/v1/memory/sessions/{session_id}", headers=owner_headers)
+    assert own.status_code == 200
+    assert own.json()["messages"][0]["content"] == "Mon historique privé."
+
+
 def test_login_can_attach_an_existing_visitor_session(integrated_client):
     client, _application, session_store, memory_service = integrated_client
     registered = client.post(

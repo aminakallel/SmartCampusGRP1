@@ -4,15 +4,22 @@ from uuid import uuid4
 
 from app.main import app
 from app.conversation_memory.router import get_memory_service
+from app.api.routes.guest_sessions import get_guest_session_store
+from app.services.guest_sessions import InMemoryGuestSessionStore
 
 
 client = TestClient(app)
 
 
 @pytest.fixture(autouse=True)
-def reset_memory_service():
+def reset_memory_service(monkeypatch):
+    # The memory-service factory obtains the session store directly; dependency
+    # overrides alone only affect FastAPI route injection, not that factory.
+    monkeypatch.setenv("SESSION_STORAGE_USE_IN_MEMORY", "true")
+    get_guest_session_store.cache_clear()
     get_memory_service.cache_clear()
     yield
+    get_guest_session_store.cache_clear()
     get_memory_service.cache_clear()
 
 

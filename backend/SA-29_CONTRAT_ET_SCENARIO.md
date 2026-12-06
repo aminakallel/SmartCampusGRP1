@@ -1,57 +1,62 @@
-# SA-29 — Rattachement conversation visiteur → compte
+# SA-29 — Rattachement d’une conversation visiteur à un compte
 
-## État du travail
+## Objectif et contrat
 
-Décision de compatibilité retenue pour les prototypes : `session_id` UUID v4, `conversation_id`, `created_at` et `expires_at` SA-25 sont canoniques; la mémoire SA-26 reçoit exactement ces valeurs; SA-29 prend l’identifiant de compte depuis une dépendance Bearer vérifiant un JWT SA-28 valide, jamais depuis le corps fourni par le client. Le compte est persistant dans PostgreSQL; la session et la mémoire restent locales au processus.
+Après inscription ou connexion, conserver l’historique d’une session visiteur et le rattacher au compte candidat authentifié. Le rattachement s’appuie sur les contrats partagés des SA-13, SA-25, SA-26 et SA-28 :
 
-## Scénario couvert
+- `session_id` est un UUID v4 créé par SA-25;
+- `conversation_id`, dates de création/expiration et messages sont ceux de la conversation SA-26 liée à cette session;
+- l’UUID du compte vient du JWT vérifié par SA-28, jamais d’un champ fourni par le client;
+- une transaction PostgreSQL met à jour ensemble le propriétaire de la session et celui de la conversation;
+- les messages restent liés à la même conversation et ne sont ni copiés dans le profil candidat ni supprimés au rattachement.
 
-1. Un visiteur possède une session UUID v4, une conversation et des messages anonymes.
-2. Après inscription ou connexion, l’authentification fournit l’identifiant UUID du compte au service SA-29.
-3. Le service vérifie que la session et la mémoire ont les mêmes `session_id`, `conversation_id`, `created_at` et `expires_at`, puis les rattache au compte avec un même `attached_at`.
-4. Répéter le rattachement vers le même compte est idempotent ; un autre compte ne peut pas reprendre la session.
-5. Une session expirée ou inconnue ne peut pas être rattachée.
+## Parcours
 
-Les tests utilisent des UUID et des messages fictifs. Le parcours d’intégration remplace uniquement la dépendance SA-28 par un compte de test; aucun jeton fictif n’est accepté comme authentification réelle.
+1. Le visiteur crée une session; SA-25 crée la ligne `session_visiteur` et la conversation persistée.
+2. Les messages et informations temporaires sont écrits dans la conversation SA-26.
+3. Après inscription ou connexion, le client appelle `POST /api/v1/chat/rattacher` avec `X-Session-ID` et `Authorization: Bearer <JWT>`.
+4. Le backend valide le JWT, l’existence et le rôle candidat du compte, l’UUID v4 de session, l’expiration et l’état courant.
+5. PostgreSQL verrouille la ligne session/conversation et met à jour `utilisateur_id` et `rattachee_le` dans les deux lignes au sein de la même transaction.
+6. Le service retourne les identifiants et le nombre de messages conservés. Les routes mémoire exigent ensuite le compte propriétaire ou un administrateur.
 
-## Contrats à valider avant l’API réelle
+## Règles métier et cohérence
 
-- Persistance SQL (SA-17 / intégration Yasmine) : remplacer le dépôt utilisateur et les stores locaux par la transaction SQL commune et confirmer le schéma de déploiement.
-- Yasmine : persister ensemble `session_visiteur.utilisateur_id`, `rattachee_le`, `conversation_id` et la propriété de la mémoire, dans une transaction SQL.
-- L’API provisoire est `POST /api/v1/chat/rattacher`, avec `X-Session-ID` et Bearer. Elle retourne 404 pour une session/mémoire absente ou expirée, 409 pour une incohérence/conflit, et marque un nouvel attachement comme idempotent.
+- Une session anonyme peut être consultée avec son UUID de session, qui sert de jeton de capacité. Elle ne doit pas être exposée comme un identifiant public devinable.
+- Une session expirée non rattachée ne peut pas être revendiquée. Une session rattachée reste consultable par son compte même après l’expiration initiale de la session.
+- Répéter le rattachement pour le même compte est idempotent et conserve le premier `rattachee_le`.
+- Un autre compte ne peut pas reprendre la session ni la conversation déjà rattachée.
+- Les messages restent ordonnés par `messages_conversation.ordre`; la limite de mémoire SA-26 conserve au plus 20 messages.
+- Les champs d’attachement de `session_visiteur` et `conversations` doivent rester cohérents. En cas d’échec de l’une des mises à jour de rattachement, PostgreSQL annule la transaction entière.
+- `utilisateur_id` est une FK vers `utilisateur.id`; les suppressions de session suppriment conversation et messages par cascade. La suppression d’un compte met le propriétaire à NULL selon la politique SA-13, sans incorporer l’historique au profil.
 
-Le schéma SA-26 utilise maintenant `session_id` UUID v4, `conversation_id`, `messages` (`role`, `content`, `timestamp`, `metadata`), `temporary_info`, `created_at`, `expires_at`, `account_id` et `attached_at`. La mémoire conserve au plus les 20 derniers messages, mais n’a plus de TTL glissant indépendant. Une session SA-25 crée la mémoire; la supprimer supprime aussi cette mémoire. Les messages au-delà de la limite de 20 restent supprimés selon la règle SA-26.
+## Réponse et erreurs
 
-## Revue de conformité et compatibilité
+Endpoint : `POST /api/v1/chat/rattacher`.
 
-| Règle ou relation | Résultat | Portée vérifiée / limite |
-|---|---|---|
-| SA-25 : session visiteur et identité | Conforme dans le stockage simulé | UUID v4 et `conversation_id` proviennent de la session; les métadonnées de compte/rattachement y sont enregistrées. |
-| SA-26 : identité, conversation, dates partagées | Conforme dans le stockage simulé | La mémoire est initialisée lors de la création SA-25; UUID v4, `conversation_id`, dates de création et d’expiration sont identiques. Les routes SA-26 refusent les identifiants non UUID ou les mémoires absentes/expirées. |
-| SA-13 : compte `utilisateur.id` de type UUID | Conforme au type déclaré | Le compte n’est restreint à aucune version d’UUID, car le modèle SA-13 spécifie UUID sans contrainte de version. Le service exige que l’appelant lui fournisse un objet UUID. |
-| SA-13 : lien session visiteur → utilisateur et date | Conforme en mémoire | Les champs `account_id` et `attached_at` reflètent `utilisateur_id` et `rattachee_le`; aucune FK SQL n’est exécutée. |
-| Conservation du contexte et de l’ordre des messages | Conforme en mémoire | Le parcours appelle le vrai endpoint SA-29 et vérifie que les objets SA-26 restent inchangés et attachés au même compte. |
-| Session absente/expirée | Conforme dans le service simulé | Refus avec erreur métier et suppression du contexte expiré; SA-25 purge également les sessions expirées à la lecture. |
-| Rattachement répété au même compte | Conforme dans le stockage simulé | Idempotent : même conversation, historique et date initiale de rattachement. |
-| Rattachement concurrent / idempotence | Conforme dans les dépôts simulés | Les tests couvrent les retries, le conflit d’un autre compte et le rollback en cas d’échec mémoire. La transaction SQL multi-processus reste à faire. |
-| Authentification SA-28 | JWT actif dans le prototype | Inscription et connexion émettent un Bearer signé HS256; `/auth/me` et SA-29 vérifient signature, expiration, émetteur, utilisateur actif et rôle. Les sessions fournies sont rattachées après inscription ou connexion. Le dépôt utilisateur reste en mémoire. |
-| Persistance du compte SA-28 | Conforme à la migration SA-17 | Le dépôt authentification lit et écrit `public.utilisateur`; le test d'intégration vérifie la relecture avec une nouvelle instance et la connexion par JWT après persistance SQL. |
-| Persistance de la session et de la mémoire SA-25/26/29 | Non implémentée | Ces stores restent en mémoire; les liens et messages ne survivent pas à un redémarrage. La transaction commune et les FK de rattachement doivent encore être intégrées. |
+Entrées : en-tête `X-Session-ID` (UUID v4) et Bearer JWT valide. Le corps ne choisit jamais le propriétaire.
 
-### Contrôles exécutés
+Réponse : `session_id`, `conversation_id`, `account_id`, `attached_at`, `already_attached` et `message_count`.
 
-- Cas nominaux visiteur → compte, conservation des messages et de l’identifiant conversation.
-- Compatibilité avec création/suppression SA-25, écriture/lecture SA-26, et l’endpoint SA-29 protégé par la frontière Bearer.
-- Idempotence, session inconnue/expirée, conflit de propriétaire et deux demandes concurrentes.
-- Type UUID du compte sans restriction de version, UUID v4 obligatoire pour la session, dates timezone-aware, cohérence `account_id`/`attached_at`, conversation non vide et unicité de la session dans le dépôt simulé.
-- Suite backend complète après harmonisation des contrats : 58 tests, dont l'intégration PostgreSQL SA-28 (SA-25, SA-26, SA-28 et SA-29).
+- `401` : Bearer absent, invalide ou expiré;
+- `403` : compte authentifié qui n’a pas le rôle candidat;
+- `404` : session absente ou expirée avant rattachement;
+- `409` : session déjà prise par un autre compte ou données d’attachement incohérentes;
+- `422` : en-tête absent ou session non conforme à UUID v4.
 
-Le scénario combiné utilise les routes SA-25, SA-26, SA-28 et SA-29; SA-28 est validée avec PostgreSQL temporaire, et les stores SA-25/26/29 demeurent simulés. La limite SA-26 de 20 messages signifie que SA-29 rattache exactement la mémoire encore conservée, pas les messages déjà écartés par cette limite.
+Les handlers globaux exposent l’enveloppe d’erreur SA-5.
 
-## Exécution des tests
+## Persistance SQL
 
-Depuis `backend` :
+- `0001_users_profiles.sql` crée `utilisateur` et `session_visiteur` et définit la FK session → utilisateur.
+- `0003_guest_conversations.sql` crée `conversations` (relation 1–1 avec la session) et `messages_conversation` (relation 1–N avec la conversation).
+- `PostgresGuestConversationPersistence.attach_session()` effectue le rattachement transactionnel avec verrouillage `FOR UPDATE`.
+- `PostgresConversationAttachmentRepository` adapte ce stockage au service d’attachement; `PostgresGuestSessionStore` et `PostgresMemoryRepository` partagent le même moteur.
+- En configuration normale, PostgreSQL est utilisé. Le stockage en mémoire ne s’active que par `SESSION_STORAGE_USE_IN_MEMORY=true`, principalement pour les tests isolés.
 
-    python -m pytest -q
+La migration est fournie; elle doit être exécutée sur une base PostgreSQL 16 configurée avant d’affirmer que la persistance a été validée en production. Elle n’est pas appliquée à une base locale lors des tests unitaires.
 
-Le test de production doit attendre la transaction SQL commune pour la session et la mémoire, ainsi que l'injection de `DATABASE_URL` et de `JWT_SECRET` dans le gestionnaire de secrets du déploiement.
+## Tests
+
+Les tests de service/API couvrent création de session et mémoire, inscription et connexion, conservation du `conversation_id` et des messages, répétition idempotente, conflit entre comptes, session manquante/expirée, cohérence SA-25/SA-26 et accès réservé au propriétaire.
+
+`test_postgres_guest_conversations.py` fournit un test optionnel contre une base **jetable** PostgreSQL 16 avec pgvector définie explicitement par `TEST_SA29_DATABASE_URL`. Il applique les migrations et vérifie la relecture après nouvelle instance, le rattachement, la préservation des messages et le refus d’un second compte. Sans cette variable et une base disponible, ce test est ignoré; cela ne compte pas comme validation PostgreSQL réelle.

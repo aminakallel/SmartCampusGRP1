@@ -9,6 +9,7 @@ from app.auth.models import UserAccount, UserRole
 from app.auth.postgres_repository import DatabaseUnavailable, PostgresUserRepository
 from app.auth.repository import InMemoryUserRepository, UserRepository
 from app.auth.security import InvalidToken, JWTSettings, decode_access_token
+from app.core.config import get_settings
 
 
 _bearer = HTTPBearer(auto_error=False)
@@ -17,11 +18,13 @@ _bearer = HTTPBearer(auto_error=False)
 @lru_cache
 def get_user_repository() -> UserRepository:
     """Use PostgreSQL by default; permit memory storage only when explicitly enabled."""
-    database_url = os.environ.get("DATABASE_URL", "").strip()
-    if database_url:
-        return PostgresUserRepository(database_url)
     if os.environ.get("AUTH_USE_IN_MEMORY", "").lower() == "true":
         return InMemoryUserRepository()
+    database_url = os.environ.get("DATABASE_URL", "").strip()
+    if not database_url:
+        database_url = get_settings().database_url
+    if database_url:
+        return PostgresUserRepository(database_url)
     raise HTTPException(
         status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
         detail="Account database is not configured",
@@ -71,6 +74,16 @@ def get_current_user(
             headers={"WWW-Authenticate": "Bearer"},
         )
     return user
+
+
+def get_optional_current_user(
+    credentials: HTTPAuthorizationCredentials | None = Depends(_bearer),
+    repository: UserRepository = Depends(get_user_repository),
+) -> UserAccount | None:
+    """Resolve an optional bearer identity without requiring login for guest chats."""
+    if credentials is None:
+        return None
+    return get_current_user(credentials, repository)
 
 
 def require_roles(*allowed_roles: UserRole | str):

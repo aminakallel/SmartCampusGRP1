@@ -1,8 +1,7 @@
-"""Provisional visitor-to-account conversation attachment service.
+"""Visitor-to-account conversation attachment service for SA-29.
 
-This in-memory implementation is a contract scaffold for SA-29. It does not
-implement authentication, HTTP routes, or database persistence while those
-contracts are still pending.
+The service supports both the in-memory test adapter and a PostgreSQL
+repository. Authentication and HTTP contracts are enforced by the API layer.
 """
 
 from __future__ import annotations
@@ -90,7 +89,7 @@ class AttachmentResult:
 
 
 class ConversationAttachmentRepository(Protocol):
-    """Persistence seam to implement after Roua/Yasmine contracts are final."""
+    """Persistence seam implemented by the in-memory and PostgreSQL adapters."""
 
     def attach(self, session_id: UUID, account_id: UUID, now: datetime) -> AttachmentResult: ...
 
@@ -216,6 +215,28 @@ class SessionMemoryAttachmentRepository:
                 attached_at=attached_session.attached_at,
                 messages=tuple(attached_memory.messages),
             )
+
+
+class PostgresConversationAttachmentRepository:
+    """Atomically attach persisted guest metadata and preserve its message rows."""
+
+    def __init__(self, persistence) -> None:
+        self._persistence = persistence
+
+    def attach(self, session_id: UUID, account_id: UUID, now: datetime) -> AttachmentResult:
+        before = self._persistence.read_session(session_id)
+        attached = self._persistence.attach_session(session_id, account_id)
+        memory = self._persistence.get_memory(session_id)
+        if memory is None:
+            raise GuestContextNotFound("Guest conversation not found or expired")
+        return AttachmentResult(
+            session_id=attached.session_id,
+            conversation_id=attached.conversation_id,
+            account_id=account_id,
+            attached_at=attached.attached_at or now,
+            messages=tuple(memory.messages),
+            already_attached=before is not None and before.account_id == account_id,
+        )
 
 
 class ConversationAttachmentService:
