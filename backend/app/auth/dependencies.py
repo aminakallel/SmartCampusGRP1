@@ -19,6 +19,8 @@ def get_user_repository() -> UserRepository:
     """Use PostgreSQL by default; permit memory storage only when explicitly enabled."""
     database_url = os.environ.get("DATABASE_URL", "").strip()
     if database_url:
+        if database_url.startswith("postgresql+psycopg://"):
+            database_url = "postgresql://" + database_url.removeprefix("postgresql+psycopg://")
         return PostgresUserRepository(database_url)
     if os.environ.get("AUTH_USE_IN_MEMORY", "").lower() == "true":
         return InMemoryUserRepository()

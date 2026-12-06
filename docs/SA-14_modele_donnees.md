@@ -1,4 +1,4 @@
-﻿# SmartCampus AI â€” Livrable TÃ¢che SA-14 : Conception des Tables de Gestion (PrÃ©inscription, QCM & Entretiens)
+# SmartCampus AI â€” Livrable TÃ¢che SA-14 : Conception des Tables de Gestion (PrÃ©inscription, QCM & Entretiens)
 
 * **TÃ¢che Jira :** SA-14 â€” Concevoir les tables de gestion (prÃ©inscription/RDV)[cite: 10, 23]
 * **Responsable :** Amina Kallel[cite: 10, 23]
@@ -212,9 +212,9 @@ erDiagram
 
 ---
 
-## 4. Script SQL PostgreSQL de RÃ©fÃ©rence (`migration_SA14_gestion.sql`)
+## 4. Script SQL PostgreSQL de Référence (`backend/migrations/0006_sa14_gestion.sql`)
 
-*PrÃ©requis : exÃ©cuter aprÃ¨s les migrations de `utilisateur` (SA-13)[cite: 46] et `formations_parcours` (SA-12)[cite: 50].*
+*Prérequis : exécuter après `0001_users_profiles.sql` (`utilisateur`) et `0002_sa12_catalogue.sql` (`formations_parcours`). Le script autonome, idempotent et corrigé suite à l'audit `QA_SA14_AMINA.md` est livré dans [`backend/migrations/0006_sa14_gestion.sql`](../backend/migrations/0006_sa14_gestion.sql).*
 
 ```sql
 -- ============================================================================

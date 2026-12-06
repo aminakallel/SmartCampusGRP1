@@ -179,3 +179,40 @@ def test_agents_provider_error_through_llm_service():
 
     assert getattr(error.value, "status_code", None) == 502
     assert getattr(error.value, "code", None) == "LLM_PROVIDER_ERROR"
+
+
+def test_ollama_provider_success():
+    import json
+    from app.llm.ollama_provider import OllamaLLMProvider
+
+    def mock_response(request):
+        assert request.method == "POST"
+        assert request.url.path == "/api/chat"
+        body = json.loads(request.read())
+        assert body["model"] == "qwen2.5:1.5b"
+        assert body["stream"] is False
+        assert body["messages"][-1] == {"role": "user", "content": "Bonjour"}
+        return httpx.Response(
+            200,
+            json={"message": {"role": "assistant", "content": "Marhba bik à l'IIT/ISB !"}},
+        )
+
+    provider = OllamaLLMProvider(
+        base_url="http://127.0.0.1:11434",
+        model="qwen2.5:1.5b",
+        transport=httpx.MockTransport(mock_response),
+    )
+
+    result = asyncio.run(provider.generate("Bonjour"))
+    assert result == "Marhba bik à l'IIT/ISB !"
+
+
+def test_ollama_provider_invalid_payload():
+    from app.llm.ollama_provider import OllamaLLMProvider
+
+    provider = OllamaLLMProvider(
+        transport=httpx.MockTransport(lambda _req: httpx.Response(200, json={"message": {}}))
+    )
+
+    with pytest.raises(ValueError, match="Invalid response from Ollama"):
+        asyncio.run(provider.generate("Bonjour"))

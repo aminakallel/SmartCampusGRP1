@@ -17,6 +17,26 @@ services:
       timeout: 5s
       retries: 10
 
+  agents:
+    build:
+      context: ..
+      dockerfile: agents/Dockerfile
+    environment:
+      OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://host.docker.internal:11434}
+      LLM_MODEL_NAME: ${LLM_MODEL_NAME:-qwen2.5:1.5b}
+      LLM_TIMEOUT_SECONDS: ${LLM_TIMEOUT_SECONDS:-60}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    networks:
+      - smartcampus
+    ports:
+      - "8001:8001"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8001/health')"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
   backend:
     build: .
     environment:
@@ -26,12 +46,18 @@ services:
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000}
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-smartcampus}:${POSTGRES_PASSWORD:-change-me-local}@db:5432/${POSTGRES_DB:-smartcampus}
+      LLM_PROVIDER: ${LLM_PROVIDER:-agents}
+      AGENTS_BASE_URL: ${AGENTS_BASE_URL:-http://agents:8001}
+      OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://host.docker.internal:11434}
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen2.5:1.5b}
     networks:
       - smartcampus
     ports:
       - "8000:8000"
     depends_on:
       db:
+        condition: service_healthy
+      agents:
         condition: service_healthy
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]

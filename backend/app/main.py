@@ -1,18 +1,28 @@
 """FastAPI application entry point."""
 
 import logging
+import time
 from http import HTTPStatus
+from uuid import uuid4
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
-from starlette.middleware.cors import CORSMiddleware
 from starlette.exceptions import HTTPException as StarletteHTTPException
+from starlette.middleware.cors import CORSMiddleware
 
+from app.api.routes.conversation_attachment import router as conversation_attachment_router
+from app.api.routes.guest_sessions import router as guest_sessions_router
 from app.api.routes.health import router as health_router
+from app.api.v1.etablissements import router as etablissements_router
+from app.api.v1.formations import criteria_router, router as formations_router
+from app.auth.router import router as auth_router
 from app.catalogue_consultation.router import router as catalogue_router
+from app.conversation.router import router as conversation_router
+from app.conversation_memory.router import router as memory_router
 from app.core.config import Settings, get_settings
-
+from app.core.errors import AppError, validation_message
+from app.llm.router import router as llm_router
 
 ERROR_CODES = {
     400: "BAD_REQUEST",
@@ -20,16 +30,26 @@ ERROR_CODES = {
     403: "FORBIDDEN",
     404: "NOT_FOUND",
     405: "METHOD_NOT_ALLOWED",
+    409: "CONFLICT",
     422: "VALIDATION_ERROR",
     500: "INTERNAL_SERVER_ERROR",
+    502: "BAD_GATEWAY",
     503: "SERVICE_UNAVAILABLE",
+    504: "GATEWAY_TIMEOUT",
 }
+
+CATALOGUE_ADMIN_PREFIXES = (
+    "/api/v1/formations",
+    "/api/v1/criteres",
+    "/api/v1/etablissements",
+)
 
 
 def error_response(
     status_code: int,
     message: str,
     *,
+    code: str | None = None,
     details: dict | list | None = None,
     headers: dict[str, str] | None = None,
 ) -> JSONResponse:
@@ -38,7 +58,7 @@ def error_response(
         status_code=status_code,
         content={
             "error": {
-                "code": ERROR_CODES.get(status_code, f"HTTP_{status_code}"),
+                "code": code or ERROR_CODES.get(status_code, f"HTTP_{status_code}"),
                 "message": message,
                 "details": details if details is not None else {},
             }
@@ -48,18 +68,53 @@ def error_response(
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
-    """Build the API using explicit settings, including a restrictive CORS policy."""
+    """Build the unified FastAPI application and wire all domain routers."""
     app_settings = settings or get_settings()
     logging.basicConfig(level=app_settings.log_level.upper())
     application = FastAPI(
         title=app_settings.app_name,
         version=app_settings.app_version,
-        description="Backend foundation for the SmartCampus AI orientation platform.",
+        description="Backend unifié de la plateforme d'orientation SmartCampus AI.",
         docs_url="/docs",
         redoc_url="/redoc",
     )
+
+    # Santé & observabilité
     application.include_router(health_router)
+
+    # Authentification, sessions visiteur & rattachement (SA-25, SA-28, SA-29)
+    application.include_router(auth_router)
+    application.include_router(guest_sessions_router)
+    application.include_router(conversation_attachment_router)
+
+    # Catalogue public & administration (SA-20, SA-21, SA-22)
     application.include_router(catalogue_router)
+    application.include_router(formations_router, prefix="/api/v1")
+    application.include_router(criteria_router, prefix="/api/v1")
+    application.include_router(etablissements_router, prefix="/api/v1")
+
+    # Conversation, mémoire temporaire & service LLM (SA-26, SA-36, SA-37)
+    application.include_router(memory_router, prefix="/api/v1")
+    application.include_router(conversation_router, prefix="/api/v1")
+    application.include_router(llm_router, prefix="/api/v1")
+
+    @application.middleware("http")
+    async def request_context_middleware(request: Request, call_next):
+        request_id = request.headers.get("X-Request-ID") or str(uuid4())
+        start = time.perf_counter()
+        response = await call_next(request)
+        elapsed_ms = round((time.perf_counter() - start) * 1000, 2)
+        response.headers["X-Request-ID"] = request_id
+        response.headers["X-Process-Time-Ms"] = str(elapsed_ms)
+        logging.getLogger("smartcampus.access").info(
+            "%s %s -> %s (%.2f ms) [req=%s]",
+            request.method,
+            request.url.path,
+            response.status_code,
+            elapsed_ms,
+            request_id,
+        )
+        return response
 
     if app_settings.allowed_origins:
         application.add_middleware(
@@ -67,8 +122,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             allow_origins=app_settings.allowed_origins,
             allow_credentials=False,
             allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-            allow_headers=["Authorization", "Content-Type"],
+            allow_headers=["Authorization", "Content-Type", "X-Session-ID", "X-Role"],
         )
+
+    @application.exception_handler(AppError)
+    async def app_error_handler(_request: Request, exc: AppError) -> JSONResponse:
+        return error_response(exc.status_code, exc.message, code=exc.code)
 
     @application.exception_handler(StarletteHTTPException)
     async def http_error_handler(_request: Request, exc: StarletteHTTPException) -> JSONResponse:
@@ -82,14 +141,22 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @application.exception_handler(RequestValidationError)
     async def validation_error_handler(
-        _request: Request, exc: RequestValidationError
+        request: Request, exc: RequestValidationError
     ) -> JSONResponse:
         # Omit submitted input/context: validation errors can contain passwords or tokens.
         details = [
             {"loc": list(error["loc"]), "msg": error["msg"], "type": error["type"]}
             for error in exc.errors()
         ]
-        return error_response(422, "Request validation failed", details=details)
+        message = "Request validation failed"
+        if request.url.path.startswith(CATALOGUE_ADMIN_PREFIXES):
+            message = "; ".join(
+                ".".join(str(part) for part in err["loc"] if part != "body")
+                + ": "
+                + validation_message(err)
+                for err in exc.errors()
+            )
+        return error_response(422, message, details=details)
 
     @application.exception_handler(Exception)
     async def unexpected_error_handler(_request: Request, exc: Exception) -> JSONResponse:

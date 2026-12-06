@@ -1,43 +1,20 @@
-import os
-import requests
-from dataclasses import dataclass
+"""
+SmartCampus AI - Configuration officielle du service LLM (Tâches SA-4, SA-33, SA-36)
+Responsable sélection : Amina Kallel (SA-33)
+Consommateurs : Roua (SA-36/SA-37 - Backend & Mémoire), Tasnime (SA-34 - Dialecte)
+"""
 
-@dataclass(frozen=True)
-class LLMConfig:
-    provider: str = "ollama"
-    base_url: str = os.getenv("OLLAMA_BASE_URL", "http://localhost:11434")
-    model_name: str = os.getenv("LLM_MODEL_NAME", "qwen2.5:1.5b")
-    temperature: float = 0.2
-    top_p: float = 0.9
-    max_tokens: int = 350
-    timeout_seconds: int = 60
-
-    system_prompt: str = (
-        "Tu es l'assistant officiel d'orientation universitaire de SmartCampus AI "
-        "pour l'IIT (Institut International de Technologie) et l'ISB (International School of Business) à Sfax. "
-        "Réponds dans la langue du candidat (Français, Dialecte tunisien ou Arabizi). "
-        "Base-toi uniquement sur les données officielles IIT/ISB sans inventer de filières ni de tarifs."
-    )
+from agents.client import LLMConfig, OllamaClient
+from agents.prompts import build_chat_messages
 
 llm_settings = LLMConfig()
+_default_client = OllamaClient(llm_settings)
 
-def generate_chat_response(messages: list[dict]) -> str:
+
+def generate_chat_response(messages: list[dict[str, str]]) -> str:
     """Fonction utilitaire prête à être appelée par le service chat (SA-36)."""
-    full_messages = [{"role": "system", "content": llm_settings.system_prompt}] + messages
-    payload = {
-        "model": llm_settings.model_name,
-        "messages": full_messages,
-        "stream": False,
-        "options": {
-            "temperature": llm_settings.temperature,
-            "top_p": llm_settings.top_p,
-            "num_predict": llm_settings.max_tokens,
-        },
-    }
-    response = requests.post(
-        f"{llm_settings.base_url}/api/chat",
-        json=payload,
-        timeout=llm_settings.timeout_seconds,
+    full_messages = build_chat_messages(
+        messages=messages,
+        system_prompt=llm_settings.system_prompt,
     )
-    response.raise_for_status()
-    return response.json()["message"]["content"]
+    return _default_client.chat(full_messages)

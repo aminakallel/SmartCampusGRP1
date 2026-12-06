@@ -1,15 +1,4 @@
-<<<<<<< HEAD
-__pycache__/
-*.py[cod]
-*$py.class
-desktop.ini
-.DS_Store
-
-__pycache__/
-*.py[cod]
-desktop.ini
-=======
-﻿# Dependencies
+# Dependencies
 **/node_modules/
 **/.pnp
 .pnp.*
@@ -24,6 +13,7 @@ desktop.ini
 **/venv/
 **/__pycache__/
 *.py[cod]
+*$py.class
 
 # Testing
 **/coverage/
@@ -43,9 +33,12 @@ desktop.ini
 # Vercel
 **/.vercel/
 
-# Misc
+# OS / Misc
 .DS_Store
+desktop.ini
 *.pem
+.smartcampus_pgdata/
+.smartcampus_pg.log
 
 # Debug
 npm-debug.log*
@@ -56,4 +49,3 @@ yarn-error.log*
 # TypeScript
 *.tsbuildinfo
 next-env.d.ts
->>>>>>> origin/roua

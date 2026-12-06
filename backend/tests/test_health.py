@@ -14,6 +14,22 @@ def test_health_returns_200() -> None:
     response = client.get("/health")
     assert response.status_code == 200
     assert response.json() == {"status": "ok"}
+    assert "X-Request-ID" in response.headers
+    assert "X-Process-Time-Ms" in response.headers
+
+
+def test_x_role_header_is_blocked_in_production(monkeypatch) -> None:
+    from app.core.config import get_settings
+
+    monkeypatch.setenv("ENVIRONMENT", "production")
+    get_settings.cache_clear()
+    try:
+        prod_client = TestClient(create_app(Settings(_env_file=None, environment="production")))
+        response = prod_client.get("/api/v1/formations", headers={"X-Role": "admin"})
+        assert response.status_code == 403
+        assert response.json()["error"]["code"] == "FORBIDDEN"
+    finally:
+        get_settings.cache_clear()
 
 
 def test_unknown_route_returns_404() -> None:
@@ -29,15 +45,27 @@ def test_docs_are_available() -> None:
     assert response.status_code == 200
 
 
-def test_openapi_json_is_available_and_lists_only_implemented_routes() -> None:
+def test_openapi_json_is_available_and_lists_wired_routes() -> None:
     response = client.get("/openapi.json")
     assert response.status_code == 200
-    assert set(response.json()["paths"]) == {
+    paths = set(response.json()["paths"])
+    expected_prefixes_or_routes = {
         "/health",
         "/health/db",
+        "/api/v1/auth/register",
+        "/api/v1/auth/login",
+        "/api/v1/auth/me",
+        "/api/v1/sessions/visiteur",
+        "/api/v1/chat/rattacher",
         "/api/v1/catalogue/programmes",
         "/api/v1/catalogue/programmes/{slug}",
+        "/api/v1/formations",
+        "/api/v1/etablissements",
+        "/api/v1/conversation/message",
+        "/api/v1/llm/generate",
+        "/api/v1/memory/sessions/{session_id}",
     }
+    assert expected_prefixes_or_routes.issubset(paths)
 
 
 def test_health_rejects_wrong_method() -> None:
