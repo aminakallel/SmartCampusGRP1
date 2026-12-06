@@ -12,6 +12,7 @@ from app.api.routes.guest_sessions import router as guest_sessions_router
 from app.api.routes.conversation_attachment import router as conversation_attachment_router
 from app.auth.router import router as auth_router
 from app.conversation_memory.router import router as memory_router
+from app.documents.router import router as documents_router
 
 
 ERROR_CODES = {
@@ -37,6 +38,7 @@ def create_app() -> FastAPI:
     application.include_router(memory_router, prefix="/api/v1")
     application.include_router(conversation_attachment_router)
     application.include_router(auth_router)
+    application.include_router(documents_router, prefix="/api/v1")
 
     @application.get("/health", tags=["health"])
     def health() -> dict[str, str]:

@@ -59,3 +59,9 @@ Depuis le répertoire backend (tests unitaires en mémoire) :
     python -m pytest -v
 
 Le test réel de persistance SQL est activé uniquement avec `TEST_DATABASE_URL` pointant sur une base PostgreSQL jetable après application de la migration SA-17. Il crée puis supprime un compte de test et contrôle inscription, lecture depuis une nouvelle instance du dépôt, connexion et validation du JWT depuis la ligne SQL persistée.
+
+## SA-41 — Documents officiels
+
+L'API `/api/v1/documents` permet de téléverser des PDF (20 Mio maximum), consulter les documents publiés, modifier leurs métadonnées, publier/dépublier, télécharger et supprimer. Les opérations de gestion et l'accès aux brouillons sont réservés au rôle `admin`.
+
+Appliquer `migrations/0006_documents_officiels.sql` après `0001_users_profiles.sql`. Les métadonnées sont enregistrées dans `public.documents_officiels`; les fichiers sont conservés hors du répertoire web dans `DOCUMENT_STORAGE_DIR` (par défaut `storage/documents` depuis le répertoire backend).
