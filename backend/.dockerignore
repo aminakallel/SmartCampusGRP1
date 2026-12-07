@@ -1,0 +1,30 @@
+.env
+.venv/
+__pycache__/
+.pytest_cache/
+*.py[cod]
+
+# Local PostgreSQL clusters and data
+.smartcampus_pgdata/
+**/.smartcampus_pgdata/
+postgres_data/
+**/postgres_data/
+
+# Local logs and process files
+*.log
+*.log.*
+*.pid
+
+# Local database exports and backups (keep SQL migration files available)
+*.dump
+*.backup
+*.bak
+*.sql.gz
+*.sql.bz2
+
+# Test and tool caches
+.cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
