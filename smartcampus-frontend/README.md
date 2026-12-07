@@ -1,4 +1,3 @@
-HEAD
 # SmartCampus AI — Frontend
 
 Interface d’orientation universitaire **SmartCampus AI**. L’application présente
