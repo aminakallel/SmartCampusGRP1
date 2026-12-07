@@ -1,0 +1,126 @@
+"""Application settings loaded from the process environment or a local .env."""
+
+from functools import lru_cache
+from pathlib import Path
+from urllib.parse import urlsplit
+
+from pydantic import Field, field_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+from sqlalchemy.engine import make_url
+from sqlalchemy.exc import ArgumentError
+
+
+class Settings(BaseSettings):
+    app_name: str = "SmartCampus AI API"
+    app_version: str = "0.1.0"
+    environment: str = "development"
+    database_url: str = "postgresql+psycopg://smartcampus:change-me-local@127.0.0.1:55432/smartcampus"
+    log_level: str = "INFO"
+    cors_origins: str = ""
+    jwt_secret_key: str = ""
+    jwt_algorithm: str = "HS256"
+    access_token_expire_minutes: int = 60
+    auth_user_store: str = "postgres"
+    smartcampus_memory_store_path: Path | None = None
+    smartcampus_demo_admin_password: str = Field(default="", repr=False)
+    frontend_base_url: str = "http://localhost:3000"
+    password_reset_expire_minutes: int = 30
+    smtp_host: str = ""
+    smtp_port: int = 587
+    smtp_username: str = ""
+    smtp_password: str = Field(default="", repr=False)
+    smtp_from_email: str = "smartcompusNAU@gmail.com"
+    smtp_use_tls: bool = True
+    llm_timeout_seconds: float = Field(default=30.0, gt=0, le=120)
+    agents_base_url: str = "http://agents:8001"
+    llm_provider: str = "mock"
+    model_config = SettingsConfigDict(
+        env_file=str(Path(__file__).resolve().parents[2] / ".env"),
+        env_file_encoding="utf-8",
+        extra="ignore",
+        hide_input_in_errors=True,
+    )
+
+    @field_validator("database_url")
+    @classmethod
+    def validate_database_url(cls, value: str) -> str:
+        try:
+            url = make_url(value)
+            port = url.port
+        except (ArgumentError, ValueError):
+            raise ValueError("DATABASE_URL must be a valid PostgreSQL URL") from None
+
+        if url.drivername != "postgresql+psycopg" or not url.host or not url.database:
+            raise ValueError("DATABASE_URL must identify a PostgreSQL database using psycopg")
+
+        if url.host.lower() in {"localhost", "127.0.0.1", "::1"} and port in (None, 5432):
+            raise ValueError("Local DATABASE_URL must not use port 5432, reserved for PostgreSQL Odoo")
+        return value
+
+    @field_validator("cors_origins")
+    @classmethod
+    def validate_cors_origins(cls, value: str) -> str:
+        origins = [origin.strip().rstrip("/") for origin in value.split(",") if origin.strip()]
+        for origin in origins:
+            parsed = urlsplit(origin)
+            try:
+                parsed.port
+            except ValueError:
+                raise ValueError("CORS_ORIGINS contains an invalid port") from None
+            if (
+                origin == "*"
+                or parsed.scheme not in {"http", "https"}
+                or not parsed.netloc
+                or not parsed.hostname
+                or parsed.path
+                or parsed.query
+                or parsed.fragment
+                or parsed.username
+                or parsed.password
+            ):
+                raise ValueError("CORS_ORIGINS must contain explicit HTTP(S) origins; wildcard is forbidden")
+        return ",".join(dict.fromkeys(origins))
+
+    @field_validator("jwt_secret_key")
+    @classmethod
+    def validate_jwt_secret_key(cls, value: str) -> str:
+        if value and len(value) < 32:
+            raise ValueError("JWT_SECRET_KEY must contain at least 32 characters")
+        return value
+
+    @field_validator("jwt_algorithm")
+    @classmethod
+    def validate_jwt_algorithm(cls, value: str) -> str:
+        if value not in {"HS256", "HS384", "HS512"}:
+            raise ValueError("JWT_ALGORITHM must be HS256, HS384 or HS512")
+        return value
+
+    @field_validator("access_token_expire_minutes")
+    @classmethod
+    def validate_token_lifetime(cls, value: int) -> int:
+        if not 1 <= value <= 1440:
+            raise ValueError("ACCESS_TOKEN_EXPIRE_MINUTES must be between 1 and 1440")
+        return value
+
+    @field_validator("password_reset_expire_minutes")
+    @classmethod
+    def validate_reset_lifetime(cls, value: int) -> int:
+        if not 5 <= value <= 1440:
+            raise ValueError("PASSWORD_RESET_EXPIRE_MINUTES must be between 5 and 1440")
+        return value
+
+    @field_validator("auth_user_store")
+    @classmethod
+    def validate_auth_user_store(cls, value: str) -> str:
+        if value not in {"postgres", "memory"}:
+            raise ValueError("AUTH_USER_STORE must be 'postgres' or 'memory'")
+        return value
+
+    @property
+    def allowed_origins(self) -> list[str]:
+        return [origin for origin in self.cors_origins.split(",") if origin]
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()

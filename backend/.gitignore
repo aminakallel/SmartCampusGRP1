@@ -1,3 +1,9 @@
+.env
 .venv/
 __pycache__/
 .pytest_cache/
+*.py[cod]
+.smartcampus_pgdata/
+.smartcampus_pg.log
+.smartcampus_memory_users.json
+backups/

@@ -1,76 +1,89 @@
-# SmartCampus AI : API du catalogue (SA-20)
+# SmartCampus AI Backend
 
-API FastAPI de gestion du catalogue de formations, basée sur le modèle SA-12
-(établissements, formations/parcours, critères d'admission).
+FastAPI services for health checks, catalogue management and consultation, temporary conversation memory, and LLM-backed conversation.
 
-- **Aucune base de données** : les données sont gardées en mémoire et disparaissent à l'arrêt du serveur.
-  Les établissements IIT (id 1) et ISB (id 2) sont créés au démarrage.
-- Architecture en couches : routes -> service -> repository.
-- Écriture réservée au rôle `admin`. Authentification TEMPORAIRE par l'en-tête `X-Role`
-  (`visiteur`, `candidat`, `admin`) : le JWT sera fourni par SA-28 (seule `get_current_role()` changera).
+## Local development
 
-## Lancer (Windows, cmd, depuis le dossier backend)
+Requires Python 3.12+.
 
-    python -m venv .venv
-    .venv\Scripts\activate
-    pip install -r requirements.txt
-    pytest
-    uvicorn app.main:app --reload
+```powershell
+py -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install -r requirements.txt
+uvicorn app.main:app --reload
+```
 
-Documentation interactive : http://127.0.0.1:8000/docs
+Swagger is available at `http://localhost:8000/docs`. `GET /health` checks the API; `GET /health/db` checks PostgreSQL connectivity and returns HTTP 503 when the database is unavailable.
 
-## Tester avec Swagger
+## Docker Compose
 
-Les routes d'écriture demandent le champ `x-role` = `admin`.
+Create `.env` from `.env.example` only if it does not already exist, and replace the local development password before starting:
 
-1. `POST /api/v1/formations` (x-role = admin, `etablissement_id` = 1) : 201, statut BROUILLON.
-2. `GET /api/v1/formations` sans rôle : liste vide (seules les formations PUBLIE sont publiques).
-3. `PATCH /api/v1/formations/1` avec `{"statut": "PUBLIE"}` (admin) : la formation devient visible.
-4. `GET /api/v1/formations` sans rôle : la formation apparaît.
-5. `POST /api/v1/formations/1/criteres` (admin) : ajoute un critère d'admission.
-6. `DELETE /api/v1/formations/1` (admin) : ARCHIVE la formation (elle n'est pas effacée).
-7. Erreurs attendues : 403 (pas admin), 404, 409 (code_parcours déjà utilisé), 422 (données invalides),
-   toutes au format `{"error": {"code": "...", "message": "..."}}`.
+```powershell
+if (!(Test-Path .env)) { Copy-Item .env.example .env }
+docker compose up -d --build
+```
 
-## Modèle de données (SA-12)
+Compose starts PostgreSQL and the API in development mode. The automatically loaded `docker-compose.override.yml` mounts `app/` into the backend container and enables Uvicorn reload, so backend code changes take effect without rebuilding or restarting the container. Start the stack again later with `docker compose up -d` (no `--build`). The development override is not for production; production deployments should use an explicit production Compose configuration.
 
-**Etablissement** : id, code (unique), nom, ville, site_web, est_actif.
+When `AUTH_USER_STORE=memory` is selected, the development override stores its
+user file in a Docker volume mounted at the container user's writable home
+directory. The volume survives backend rebuilds.
 
-**FormationParcours** : id, etablissement_id, code_parcours (unique), type_parcours (LICENCE, PREPA,
-INGENIERIE, etc., en majuscules), titre, duree_semestres (> 0), resume, objectifs_pedagogiques,
-debouches (texte), modalite, langue_enseignement, tags_interets (liste), statut (BROUILLON | PUBLIE |
-ARCHIVE, défaut BROUILLON), source_reference, source_url, derniere_synchro_at.
+`docker compose down` preserves the database volume; do not use `docker compose down -v` unless you intend to delete its data. For host-run development, start the isolated SmartCampus cluster with `.\scripts\start_smartcampus_postgres.ps1`; do not run `initdb` against an existing cluster.
 
-**CritereAdmission** : id, parcours_id, niveau_requis, filieres_acceptees (liste), score_ou_moyenne_min
-(0 à 999.99), prerequis_matieres, modalites_admission, priorite (défaut 1).
+## API routes
 
-La table `documents_catalogue_rag` (corpus RAG, pgvector) est hors périmètre de SA-20.
-
-## Routes (/api/v1)
-
-| Méthode | Route | Rôle |
+| Method | Route | Description |
 |---|---|---|
-| POST | /formations | admin |
-| GET | /formations (filtres : etablissement, type_parcours, limit, offset ; statut = admin) | tous |
-| GET | /formations/{id} | tous (PUBLIE) / admin (tous statuts) |
-| PATCH | /formations/{id} | admin |
-| DELETE | /formations/{id} (archive) | admin |
-| GET / POST | /formations/{id}/criteres | tous / admin |
-| GET / PATCH / DELETE | /criteres/{id} | tous / admin / admin |
-| GET | /etablissements | tous |
+| GET | `/health`, `/health/db` | API and database health |
+| GET, POST, PATCH, DELETE | `/api/v1/formations` and related routes | Catalogue management (SA-20) |
+| GET | `/api/v1/etablissements` | List establishments |
+| GET | `/api/catalogue/programmes` | Public catalogue consultation |
+| POST, GET, PATCH, DELETE | `/api/v1/memory/sessions/...` | Temporary conversation memory |
+| POST | `/api/v1/llm/generate` | LLM response |
+| POST | `/api/v1/conversation/message` | Conversation message |
+| POST | `/api/v1/auth/register` | Create a candidate account |
+| POST | `/api/v1/auth/login` | Sign in and receive a Bearer token |
+| GET | `/api/v1/auth/me` | Current authenticated account |
+| POST | `/api/v1/auth/change-password` | Change the authenticated account's password |
+| GET | `/api/v1/auth/admin/overview`, `/api/v1/auth/admin/users` | Admin-only account overview |
 
-Règles : visibilité publique = formations PUBLIE d'un établissement actif ; code_parcours unique ;
-l'établissement doit exister et être actif ; DELETE archive au lieu d'effacer.
+Catalogue management writes require `X-Role: admin`. The management repository is in memory; its data resets when the process restarts. Public visibility is limited to published programmes.
 
-## Brancher une vraie base plus tard
+## Candidate and administrator accounts
 
-Toute la gestion du stockage est dans `app/repositories/formation_repository.py`
-(classe `InMemoryCatalogueRepository`). Une autre classe avec les mêmes méthodes pourra la remplacer
-dans `app/api/dependencies.py` sans modifier les routes ni le service.
+Public registration creates candidate accounts only. A partial unique database
+index allows at most one administrator. For the local Docker database, apply the authentication and password-reset
+migrations after starting the services:
 
-## Points à valider (non tranchés)
+```powershell
+Get-Content .\migrations\0006_sa28_utilisateur.sql -Raw | docker compose exec -T db psql -U smartcampus -d smartcampus
+Get-Content .\migrations\0007_password_reset_tokens.sql -Raw | docker compose exec -T db psql -U smartcampus -d smartcampus
+```
 
-- Liste complète des valeurs de `type_parcours` (notamment ISB) : pas de liste fermée pour l'instant.
-- Aucune table de tarifs dans SA-12 alors que SA-19 parle de tarifs officiels.
-- Nom officiel de l'ISB, ville et sites web (données de départ provisoires).
-- Partage des GET des critères avec SA-21 (consultation des conditions d'admission).
+Create the administrator interactively; the password is requested securely and
+is not included in the command line:
+
+```powershell
+docker compose exec backend python -m scripts.provision_admin
+```
+
+## Password recovery by e-mail
+
+Configure `FRONTEND_BASE_URL`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`,
+`SMTP_PASSWORD`, `SMTP_FROM_EMAIL`, and `SMTP_USE_TLS` in the backend environment.
+Keep SMTP credentials out of source control. Apply
+`migrations/0007_password_reset_tokens.sql` after `0006_sa28_utilisateur.sql`.
+Reset links expire after `PASSWORD_RESET_EXPIRE_MINUTES` (30 by default) and can
+only be used once. In development, when SMTP is not configured, the frontend
+shows a local reset link instead.
+
+In production, set `JWT_SECRET_KEY` to a private value of at least 32 characters.
+The development Compose override supplies a stable local-only fallback key so
+tokens survive automatic code reloads. For host-run development, an ephemeral
+key is generated when it is unset, so tokens become invalid after a backend restart.
+
+## Tests and demo data
+
+Run `python -m pytest` from this directory. Unit tests use in-memory repositories and mocks. The demo seed writes only to the isolated `smartcampus_demo.seed_records` schema and is safe to rerun.

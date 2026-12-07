@@ -1,0 +1,167 @@
+
+{
+  "etablissement": "ISB",
+  "annee_academique": "2026-2027",
+  "devise": "DT",
+  "source": {
+    "document": "DC-RF-01",
+    "date": "2026-07-01",
+    "version": "01"
+  },
+  "nombre_mensualites": 10,
+  "periode_mensualites": "Septembre 2026 à juin 2027 inclus",
+  "paiement_quatre_echeances": {
+    "nombre_echeances": 4,
+    "echeances": [
+      {
+        "pourcentage": 25,
+        "condition": "Au plus tard une semaine avant les DS du 1er semestre"
+      },
+      {
+        "pourcentage": 25,
+        "condition": "Avant les examens du 1er semestre"
+      },
+      {
+        "pourcentage": 25,
+        "condition": "Avant les DS du 2e semestre"
+      },
+      {
+        "pourcentage": 25,
+        "condition": "Avant les examens du 2e semestre"
+      }
+    ]
+  },
+  "paiement_comptant": {
+    "remise_pourcentage": 5,
+    "date_limite": "2026-10-20",
+    "condition": "Réduction accordée aux étudiants réglant la totalité des frais avant le 20 octobre 2026."
+  },
+  "programmes": [
+    {
+      "programme_slug": "isb-licence-in-business-administration-eng",
+      "frais_inscription": 800,
+      "annees": [
+        {"annee": 1, "tarif_ttc": 10712, "mensualite": 991},
+        {"annee": 2, "tarif_ttc": 11248, "mensualite": 1045},
+        {"annee": 3, "tarif_ttc": 11809, "mensualite": 1101}
+      ]
+    },
+    {
+      "programme_slug": "isb-licence-nationale-en-droit-droit-des-affaires",
+      "frais_inscription": 800,
+      "annees": [
+        {"annee": 1, "tarif_ttc": 6551, "mensualite": 575},
+        {"annee": 2, "tarif_ttc": 6878, "mensualite": 608},
+        {"annee": 3, "tarif_ttc": 7221, "mensualite": 642}
+      ]
+    },
+    {
+      "programme_slug": "isb-licence-in-business-intelligence-bilingue",
+      "frais_inscription": 800,
+      "annees": [
+        {"annee": 1, "tarif_ttc": 7666, "mensualite": 687},
+        {"annee": 2, "tarif_ttc": 8049, "mensualite": 725},
+        {"annee": 3, "tarif_ttc": 8450, "mensualite": 765}
+      ]
+    },
+    {
+      "programme_slug": "isb-licence-nationale-en-gestion-comptabilite",
+      "frais_inscription": 800,
+      "annees": [
+        {"annee": 1, "tarif_ttc": 6551, "mensualite": 575},
+        {"annee": 2, "tarif_ttc": 6879, "mensualite": 608},
+        {"annee": 3, "tarif_ttc": 7222, "mensualite": 642}
+      ]
+    },
+    {
+      "programme_slug": "isb-licence-nationale-en-gestion-marketing",
+      "frais_inscription": 800,
+      "annees": [
+        {"annee": 1, "tarif_ttc": 6551, "mensualite": 575},
+        {"annee": 2, "tarif_ttc": 6879, "mensualite": 608},
+        {"annee": 3, "tarif_ttc": 7222, "mensualite": 642}
+      ]
+    },
+    {
+      "programme_slug": "isb-licence-nationale-en-gestion-finance",
+      "frais_inscription": 800,
+      "annees": [
+        {"annee": 1, "tarif_ttc": 6551, "mensualite": 575},
+        {"annee": 2, "tarif_ttc": 6879, "mensualite": 608},
+        {"annee": 3, "tarif_ttc": 7222, "mensualite": 642}
+      ]
+    },
+    {
+      "programme_slug": "isb-licence-nationale-en-gestion-management",
+      "frais_inscription": 800,
+      "annees": [
+        {"annee": 1, "tarif_ttc": 6551, "mensualite": 575},
+        {"annee": 2, "tarif_ttc": 6879, "mensualite": 608},
+        {"annee": 3, "tarif_ttc": 7222, "mensualite": 642}
+      ]
+    },
+    {
+      "programme_slug": "isb-mastere-en-comptabilite-fr",
+      "frais_inscription": 800,
+      "annees": [
+        {"annee": 1, "tarif_ttc": 9552, "mensualite": 875},
+        {"annee": 2, "tarif_ttc": 10029, "mensualite": 923},
+        {"annee": 3, "tarif_ttc": null, "mensualite": null}
+      ]
+    },
+    {
+      "programme_slug": "isb-mastere-finance-d-entreprise-et-ingenierie-financiere-fr",
+      "frais_inscription": 800,
+      "annees": [
+        {"annee": 1, "tarif_ttc": 6806, "mensualite": 601},
+        {"annee": 2, "tarif_ttc": 7146, "mensualite": 635},
+        {"annee": 3, "tarif_ttc": null, "mensualite": null}
+      ]
+    },
+    {
+      "programme_slug": "isb-mastere-en-marketing-digital-fr",
+      "frais_inscription": 800,
+      "annees": [
+        {"annee": 1, "tarif_ttc": 6823, "mensualite": 602},
+        {"annee": 2, "tarif_ttc": 7164, "mensualite": 636},
+        {"annee": 3, "tarif_ttc": null, "mensualite": null}
+      ]
+    },
+    {
+      "programme_slug": "isb-master-in-business-law-eng",
+      "frais_inscription": 800,
+      "annees": [
+        {"annee": 1, "tarif_ttc": 9792, "mensualite": 899},
+        {"annee": 2, "tarif_ttc": 10281, "mensualite": 948},
+        {"annee": 3, "tarif_ttc": null, "mensualite": null}
+      ]
+    },
+    {
+      "programme_slug": "isb-master-of-science-msc-in-finance-eng",
+      "frais_inscription": 800,
+      "annees": [
+        {"annee": 1, "tarif_ttc": 9792, "mensualite": 899},
+        {"annee": 2, "tarif_ttc": 10281, "mensualite": 948},
+        {"annee": 3, "tarif_ttc": null, "mensualite": null}
+      ]
+    },
+    {
+      "programme_slug": "isb-master-of-science-msc-in-digital-marketing-eng",
+      "frais_inscription": 800,
+      "annees": [
+        {"annee": 1, "tarif_ttc": 9792, "mensualite": 899},
+        {"annee": 2, "tarif_ttc": 10281, "mensualite": 948},
+        {"annee": 3, "tarif_ttc": null, "mensualite": null}
+      ]
+    },
+    {
+      "programme_slug": "isb-master-in-business-administration-mba-eng",
+      "frais_inscription": 800,
+      "annees": [
+        {"annee": 1, "tarif_ttc": 11769, "mensualite": 1097},
+        {"annee": 2, "tarif_ttc": 12357, "mensualite": 1156},
+        {"annee": 3, "tarif_ttc": null, "mensualite": null}
+      ]
+    }
+  ]
+}

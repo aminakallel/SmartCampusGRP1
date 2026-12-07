@@ -1,0 +1,16 @@
+export const ROUTES = {
+  home: "/",
+  chat: "/chat",
+  admin: "/admin",
+  connexion: "/connexion",
+  inscription: "/inscription",
+  motDePasseOublie: "/mot-de-passe-oublie",
+  reinitialiserMotDePasse: "/reinitialiser-mot-de-passe",
+  changePassword: "/compte/mot-de-passe",
+  preinscription: "/preinscription",
+  iitProgrammes: "/formations/iit",
+  isbProgrammes: "/formations/isb",
+  admissions: "/conditions-admission",
+  about: "/a-propos",
+  dashboard: "/dashboard",
+} as const;
