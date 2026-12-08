@@ -12,7 +12,7 @@ class Base(DeclarativeBase):
     """Base class for models owned by their respective feature teams."""
 
 
-engine = create_engine(get_settings().database_url, pool_pre_ping=True)
+engine = create_engine(get_settings().sqlalchemy_database_url, pool_pre_ping=True)
 SessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False)
 
 

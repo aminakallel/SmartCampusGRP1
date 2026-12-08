@@ -1,6 +1,7 @@
 export const ROUTES = {
   home: "/",
   chat: "/chat",
+  newChat: "/chat?new=1",
   admin: "/admin",
   connexion: "/connexion",
   inscription: "/inscription",

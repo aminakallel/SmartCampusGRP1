@@ -1,4 +1,4 @@
-﻿
+
 import httpx
 
 from app.llm.providers import LLMProvider
@@ -11,14 +11,16 @@ class AgentsServiceProvider(LLMProvider):
         self,
         base_url: str,
         endpoint: str = "/agent/chat",
+        timeout_seconds: float = 90.0,
         transport: httpx.AsyncBaseTransport | None = None,
     ):
         self.url = f"{base_url.rstrip('/')}/{endpoint.lstrip('/')}"
+        self.timeout_seconds = timeout_seconds
         self.transport = transport
 
     async def generate(self, prompt: str) -> str:
         async with httpx.AsyncClient(
-            timeout=30.0,
+            timeout=self.timeout_seconds,
             transport=self.transport,
         ) as client:
             response = await client.post(

@@ -1,7 +1,7 @@
 "use client";
 
 import { usePathname } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ChatProgrammeCards } from "@/components/chat/programme-cards";
 import { LogoMark } from "@/components/site/Header";
 import Button from "@/components/ui/button";
@@ -13,6 +13,7 @@ import {
 } from "@/lib/assistant";
 import { cn } from "@/lib/cn";
 import { apiConfig } from "@/lib/config";
+import { getAssistantService } from "@/lib/services/assistant";
 import { useTranslation } from "@/lib/i18n";
 import type { ChatMessage } from "@/types";
 
@@ -36,6 +37,7 @@ function prefersReducedMotion(): boolean {
  * - Desktop : panneau ancré à droite (440 px). Mobile : plein écran.
  * - Réduit : bouton flottant « Discuter » en bas à droite, avec point de
  *   notification. Échap réduit et rend le focus au bouton.
+ * - Chaque réouverture crée un nouveau fil, distinct des conversations précédentes.
  * - Les réponses simulées (lib/assistant.ts) affichent des cartes de formations
  *   issues de lib/mock-data.ts, sans rien inventer.
  */
@@ -55,6 +57,26 @@ export default function ChatWidget() {
   const inputRef = useRef<HTMLInputElement>(null);
   const toggleRef = useRef<HTMLButtonElement>(null);
   const focusInputRef = useRef(false);
+  const widgetConversationId = useRef<string | null>(null);
+  const widgetSessionScope = useRef("widget");
+  const autoOpenTimer = useRef<number | null>(null);
+
+  const startNewConversation = useCallback(() => {
+    if (autoOpenTimer.current !== null) {
+      window.clearTimeout(autoOpenTimer.current);
+      autoOpenTimer.current = null;
+    }
+    const conversationId = crypto.randomUUID();
+    widgetConversationId.current = conversationId;
+    widgetSessionScope.current = `widget-${conversationId}`;
+    setMessages([]);
+    setReplies({});
+    setInput("");
+    setIsReplying(false);
+    setHasGreeted(false);
+    setShowSuggestions(false);
+    setIsOpen(true);
+  }, []);
 
   // Indicateur de saisie du message d'accueil (tant qu'aucune réponse n'existe).
   const isGreeting = isOpen && !hasGreeted;
@@ -62,11 +84,19 @@ export default function ChatWidget() {
 
   // Ouverture automatique à l'arrivée sur l'accueil.
   useEffect(() => {
-    if (pathname !== "/") return;
+    if (pathname !== "/" || window.location.hash === "#chat") return;
     const delay = prefersReducedMotion() ? 0 : AUTO_OPEN_DELAY;
-    const id = window.setTimeout(() => setIsOpen(true), delay);
-    return () => window.clearTimeout(id);
-  }, [pathname]);
+    autoOpenTimer.current = window.setTimeout(() => {
+      autoOpenTimer.current = null;
+      startNewConversation();
+    }, delay);
+    return () => {
+      if (autoOpenTimer.current !== null) {
+        window.clearTimeout(autoOpenTimer.current);
+        autoOpenTimer.current = null;
+      }
+    };
+  }, [pathname, startNewConversation]);
 
   // Message d'accueil : indicateur de saisie pendant 800 ms (une seule fois).
   useEffect(() => {
@@ -120,14 +150,14 @@ export default function ChatWidget() {
     function openFromHash() {
       if (window.location.hash === "#chat") {
         focusInputRef.current = true;
-        setIsOpen(true);
+        startNewConversation();
         window.history.replaceState(null, "", window.location.pathname);
       }
     }
     openFromHash();
     window.addEventListener("hashchange", openFromHash);
     return () => window.removeEventListener("hashchange", openFromHash);
-  }, []);
+  }, [startNewConversation]);
 
   function introFor(intent: ReplyIntent): string {
     switch (intent) {
@@ -144,9 +174,11 @@ export default function ChatWidget() {
     }
   }
 
-  function sendMessage(raw: string) {
+  async function sendMessage(raw: string) {
     const content = raw.trim();
     if (!content || isReplying || isGreeting) return;
+    const conversationId = widgetConversationId.current;
+    const sessionScope = widgetSessionScope.current;
 
     const userMessage: ChatMessage = {
       id: crypto.randomUUID(),
@@ -160,21 +192,48 @@ export default function ChatWidget() {
     setShowSuggestions(false);
     setIsReplying(true);
 
-    window.setTimeout(() => {
-      const reply = buildMockReply(content);
+    if (apiConfig.useMock) {
+      window.setTimeout(() => {
+        if (widgetConversationId.current !== conversationId) return;
+        const reply = buildMockReply(content);
+        const assistantMessage: ChatMessage = {
+          id: crypto.randomUUID(),
+          role: "assistant",
+          content: introFor(reply.intent),
+          createdAt: new Date().toISOString(),
+        };
+        setMessages((current) => [...current, assistantMessage]);
+        if (reply.programmes.length > 0) {
+          setReplies((current) => ({ ...current, [assistantMessage.id]: reply }));
+        }
+        if (reply.intent === "none") setShowSuggestions(true);
+        setIsReplying(false);
+      }, REPLY_DELAY);
+      return;
+    }
+
+    try {
+      const result = await getAssistantService().replyTo(content, sessionScope);
+      if (widgetConversationId.current !== conversationId) return;
       const assistantMessage: ChatMessage = {
         id: crypto.randomUUID(),
         role: "assistant",
-        content: introFor(reply.intent),
+        content: result.content,
         createdAt: new Date().toISOString(),
       };
       setMessages((current) => [...current, assistantMessage]);
-      if (reply.programmes.length > 0) {
-        setReplies((current) => ({ ...current, [assistantMessage.id]: reply }));
-      }
-      if (reply.intent === "none") setShowSuggestions(true);
-      setIsReplying(false);
-    }, REPLY_DELAY);
+    } catch {
+      if (widgetConversationId.current !== conversationId) return;
+      const errorMessage: ChatMessage = {
+        id: crypto.randomUUID(),
+        role: "assistant",
+        content: t("chat.error"),
+        createdAt: new Date().toISOString(),
+      };
+      setMessages((current) => [...current, errorMessage]);
+    } finally {
+      if (widgetConversationId.current === conversationId) setIsReplying(false);
+    }
   }
 
   return (
@@ -184,7 +243,7 @@ export default function ChatWidget() {
         type="button"
         onClick={() => {
           focusInputRef.current = true;
-          setIsOpen(true);
+          startNewConversation();
         }}
         aria-label={t("chat.open")}
         aria-expanded={isOpen}

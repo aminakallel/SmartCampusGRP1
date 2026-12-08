@@ -1,7 +1,8 @@
 import asyncio
-import pytest
-
 from datetime import datetime, timedelta, timezone
+from uuid import uuid4
+
+import pytest
 
 from app.conversation.service import ConversationService
 from app.conversation_memory.schemas import (
@@ -9,12 +10,13 @@ from app.conversation_memory.schemas import (
     SessionMemorySchema,
 )
 
+
 class FakeMemory:
     def __init__(self):
         self.sessions = {}
 
     def get_memory(self, session_id: str):
-        return self.sessions.get(session_id)
+        return self.sessions.get(str(session_id))
 
     def add_message(
         self,
@@ -23,15 +25,17 @@ class FakeMemory:
         content: str,
         metadata: dict | None = None,
     ):
-        memory = self.get_memory(session_id)
+        key = str(session_id)
+        memory = self.get_memory(key)
 
         if memory is None:
             memory = SessionMemorySchema(
-                session_id=session_id,
+                session_id=key,
+                conversation_id=f"conv_{key}",
                 expires_at=datetime.now(timezone.utc)
                 + timedelta(minutes=30),
             )
-            self.sessions[session_id] = memory
+            self.sessions[key] = memory
 
         message = MessageSchema(
             role=role,
@@ -60,6 +64,7 @@ class FakeLLMService:
 def test_first_message():
     memory = FakeMemory()
     llm = FakeLLMService()
+    session_id = str(uuid4())
 
     service = ConversationService(
         memory_service=memory,
@@ -68,18 +73,18 @@ def test_first_message():
 
     result = asyncio.run(
         service.send_message(
-            session_id="session_001",
+            session_id=session_id,
             message="Je cherche une formation en informatique",
         )
     )
 
-    assert result.session_id == "session_001"
+    assert result.session_id == session_id
     assert result.response == "Réponse simulée par le LLM"
 
     assert len(llm.prompts) == 1
     assert "Je cherche une formation en informatique" in llm.prompts[0]
 
-    messages = memory.get_memory("session_001").messages
+    messages = memory.get_memory(session_id).messages
 
     assert len(messages) == 2
     assert messages[0].role == "user"
@@ -90,6 +95,7 @@ def test_first_message():
 def test_multi_turn_context():
     memory = FakeMemory()
     llm = FakeLLMService()
+    session_id = str(uuid4())
 
     service = ConversationService(
         memory_service=memory,
@@ -98,12 +104,12 @@ def test_multi_turn_context():
 
     async def conversation():
         await service.send_message(
-            session_id="session_002",
+            session_id=session_id,
             message="Je cherche une formation en informatique",
         )
 
         await service.send_message(
-            session_id="session_002",
+            session_id=session_id,
             message="Je préfère l'intelligence artificielle",
         )
 
@@ -117,13 +123,14 @@ def test_multi_turn_context():
     assert "Réponse simulée par le LLM" in second_prompt
     assert "Je préfère l'intelligence artificielle" in second_prompt
 
-    messages = memory.get_memory("session_002").messages
+    messages = memory.get_memory(session_id).messages
     assert len(messages) == 4
 
 def test_llm_error_does_not_save_exchange():
     memory = FakeMemory()
     llm = FakeLLMService()
     llm.should_fail = True
+    session_id = str(uuid4())
 
     service = ConversationService(
         memory_service=memory,
@@ -133,16 +140,18 @@ def test_llm_error_does_not_save_exchange():
     with pytest.raises(RuntimeError):
         asyncio.run(
             service.send_message(
-                session_id="session_003",
+                session_id=session_id,
                 message="Je cherche une formation",
             )
         )
 
-    assert memory.get_memory("session_003") is None
+    assert memory.get_memory(session_id) is None
 
 def test_sessions_are_isolated():
     memory = FakeMemory()
     llm = FakeLLMService()
+    session_a = str(uuid4())
+    session_b = str(uuid4())
 
     service = ConversationService(
         memory_service=memory,
@@ -151,19 +160,19 @@ def test_sessions_are_isolated():
 
     async def conversations():
         await service.send_message(
-            session_id="session_A",
+            session_id=session_a,
             message="Je cherche une formation en informatique",
         )
 
         await service.send_message(
-            session_id="session_B",
+            session_id=session_b,
             message="Je cherche une formation en gestion",
         )
 
     asyncio.run(conversations())
 
-    memory_A = memory.get_memory("session_A")
-    memory_B = memory.get_memory("session_B")
+    memory_A = memory.get_memory(session_a)
+    memory_B = memory.get_memory(session_b)
 
     assert len(memory_A.messages) == 2
     assert len(memory_B.messages) == 2

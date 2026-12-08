@@ -1,4 +1,4 @@
-﻿# Dependencies
+# Dependencies
 **/node_modules/
 **/.pnp
 .pnp.*
@@ -13,6 +13,7 @@
 **/venv/
 **/__pycache__/
 *.py[cod]
+*$py.class
 
 # Testing
 **/coverage/
@@ -32,9 +33,12 @@
 # Vercel
 **/.vercel/
 
-# Misc
+# OS / Misc
 .DS_Store
+desktop.ini
 *.pem
+.smartcampus_pgdata/
+.smartcampus_pg.log
 
 # Debug
 npm-debug.log*

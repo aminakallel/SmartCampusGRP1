@@ -1,38 +1,66 @@
+<<<<<<< HEAD
 # SmartCampus AI — Frontend
+=======
+# SmartCampus AI (`SmartCampusGRP1`)
+>>>>>>> b99924237eac6ac9d5a03c7b3c7454407f32a473
 
-Interface de la plateforme agentique d'orientation universitaire **SmartCampus AI**.
-Le site est centré sur le chat : l'accueil propose une conversation avec l'assistant
-IA pour découvrir les formations de l'**IIT** et de l'**ISB**, puis se préinscrire sur
-le site de la faculté. L'espace équipe (dashboard) permet de suivre les candidatures.
+Plateforme agentique d'orientation universitaire pour l'**IIT** (Institut International de Technologie) et l'**ISB** (International School of Business) à Sfax, Tunisie.
 
-> Tâche SA-8 — Initialiser le Frontend (Next.js).
+---
 
-## Stack
+## Architecture du dépôt
 
-- **Next.js 16** (App Router, Turbopack)
-- **React 19** + **TypeScript**
-- **Tailwind CSS 4**
-
-## Prérequis
-
-- **Node.js 20.9 ou supérieur** — vérifier avec `node -v`
-- **npm** (fourni avec Node.js)
-
-## Installation
-
-```bash
-npm install
+```text
+SmartCampusGRP1/
+├── smartcampus-frontend/      # Interface Next.js 16 (chat, catalogue, admissions) + Dockerfile
+├── backend/                   # API FastAPI unifiée (auth JWT, sessions, catalogue, mémoire, LLM) + migrations SQL
+├── agents/                    # Microservice Agents IA (:8001) + client Ollama (qwen2.5:1.5b) + benchmarks SA-32/33
+├── docs/                      # Index documentaire, architecture, SA-3, SA-5, SA-13, SA-14, SA-33, SA-38 + images/
+├── docker-compose.yml         # Orchestration complète (db + agents + backend + frontend)
+├── .env.example               # Template global d'environnement
+└── README.md
 ```
 
-## Lancement en développement
+Pour le détail complet des flux et des couches, voir [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) et l'[index documentaire](docs/README.md).
 
+---
+
+## Démarrage rapide
+
+### Option A — Stack complète via Docker Compose (recommandé en équipe)
 ```bash
-npm run dev
+cp .env.example .env
+docker compose up --build
 ```
+Services démarrés : `db` (PostgreSQL 16), `agents` (`:8001`), `backend` (`:8000`), `frontend` (`:3000`).
 
-Puis ouvrir [http://localhost:3000](http://localhost:3000) dans le navigateur.
-La page se met à jour automatiquement à chaque modification.
+### Option B — Développement local (Windows `cmd.exe`)
+1. **Ollama (`11434`) :** vérifier qu'Ollama tourne (`ollama pull qwen2.5:1.5b`).
+2. **Service Agents (`8001`) :**
+   ```cmd
+   uvicorn agents.app:app --host 127.0.0.1 --port 8001 --reload
+   ```
+3. **Backend FastAPI (`8000`) :**
+   ```cmd
+   cd backend
+   set LLM_PROVIDER=agents
+   set AGENTS_BASE_URL=http://127.0.0.1:8001
+   set CORS_ORIGINS=http://localhost:3000
+   set AUTH_USE_IN_MEMORY=true
+   set JWT_SECRET=dev-local-secret-key-minimum-32-characters
+   uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload
+   ```
+4. **Frontend Next.js (`3000`) :**
+   ```cmd
+   cd smartcampus-frontend
+   npm run dev
+   ```
 
+---
+
+## Vérifications & Benchmarks
+
+<<<<<<< HEAD
 ## Configuration de la connexion API
 
 La connexion au backend est pilotée par variables d'environnement. Copier le fichier
@@ -110,3 +138,19 @@ externe de la faculté via `NEXT_PUBLIC_PREINSCRIPTION_URL`.
 - Le chat remplace le catalogue : il répond avec les formations issues de
   `lib/mock-data.ts` et affiche des cartes dépliables dans le fil.
 - L'interface est **responsive** et prend en charge le thème clair et sombre.
+=======
+* **Tests Backend + Agents + SA-14 + SA-38 :**
+  ```cmd
+  cd backend
+  python -m pytest
+  ```
+* **Typecheck Frontend :**
+  ```cmd
+  cd smartcampus-frontend
+  npx tsc --noEmit
+  ```
+* **Régénération des graphiques SA-33 :**
+  ```cmd
+  python agents/evaluation/generate_charts.py
+  ```
+>>>>>>> b99924237eac6ac9d5a03c7b3c7454407f32a473

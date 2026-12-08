@@ -1,181 +1,162 @@
-"""SA-28 authentication and admin-management endpoints."""
-
-from __future__ import annotations
-
 import logging
+import os
 import secrets
 import smtplib
+from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, status
+from pydantic import UUID4
 
-from app.auth.dependencies import get_current_user, require_admin
+from app.api.routes.conversation_attachment import get_conversation_attachment_service
+from app.auth.dependencies import (
+    get_current_user,
+    get_jwt_settings,
+    get_password_reset_repository,
+    get_user_repository,
+    require_admin,
+)
+from app.auth.models import UserAccount
 from app.auth.mailer import send_password_reset_email
+from app.auth.postgres_repository import DatabaseUnavailable
+from app.auth.repository import (
+    DuplicateEmail,
+    PasswordResetRepository,
+    UserRepository,
+)
 from app.auth.schemas import (
     AdminOverviewResponse,
+    AuthResponse,
     ChangePasswordRequest,
     ForgotPasswordRequest,
     ForgotPasswordResponse,
     LoginRequest,
     MessageResponse,
+    PublicUser,
     RegisterRequest,
     ResetPasswordRequest,
-    TokenResponse,
-    UserPublic,
 )
-from app.auth.security import create_access_token
-from app.auth.store import AuthStore, get_user_store
+from app.auth.security import JWTSettings, create_access_token
+from app.auth.service import AuthService, InvalidCredentials
 from app.core.config import Settings, get_settings
-
-router = APIRouter(prefix="/api/v1/auth", tags=["Authentification"])
-
-
-@router.post(
-    "/login",
-    response_model=TokenResponse,
-    summary="Connexion utilisateur ou administrateur",
-    responses={401: {"description": "Identifiants invalides ou compte inactif"}},
+from app.services.conversation_attachment import (
+    AttachmentError,
+    ConversationAttachmentService,
+    GuestContextAlreadyClaimed,
+    GuestContextNotFound,
 )
-def login(
-    payload: LoginRequest,
-    store: AuthStore = Depends(get_user_store),
-    settings: Settings = Depends(get_settings),
-) -> TokenResponse:
-    user, reason = store.authenticate_status(payload.email, payload.password)
-    if reason == "not_found":
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Aucun compte n’a encore été créé avec cette adresse e-mail.",
-        )
-    if reason == "inactive":
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Ce compte est désactivé.",
-            headers={"WWW-Authenticate": "Bearer"},
-        )
-    if user is None:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Mot de passe incorrect.",
-            headers={"WWW-Authenticate": "Bearer"},
-        )
-    token = create_access_token(user, settings=settings)
-    return TokenResponse(access_token=token, user=user)
 
 
-@router.post(
-    "/register",
-    response_model=TokenResponse,
-    status_code=status.HTTP_201_CREATED,
-    summary="Inscription d'un nouveau candidat",
-    responses={409: {"description": "Adresse e-mail déjà utilisée"}},
-)
+router = APIRouter(prefix="/api/v1/auth", tags=["authentication"])
+
+
+def get_auth_service(
+    repository: UserRepository = Depends(get_user_repository),
+) -> AuthService:
+    return AuthService(repository)
+
+
+def _public_user(user: UserAccount) -> PublicUser:
+    return PublicUser(
+        id=user.id,
+        nom=user.nom,
+        prenom=user.prenom,
+        email=user.email,
+        role=user.role,
+        langue_preferee=user.langue_preferee,
+    )
+
+
+def _try_attach_session(
+    session_id: UUID4 | None,
+    user: UserAccount,
+    attachment_service: ConversationAttachmentService,
+) -> bool:
+    if session_id is None:
+        return False
+    try:
+        attachment_service.attach(UUID(str(session_id)), user.id)
+        return True
+    except (GuestContextNotFound, GuestContextAlreadyClaimed, AttachmentError):
+        # Account creation/login succeeds even if the visitor session is no
+        # longer attachable; the response reports the failed attachment.
+        return False
+
+
+@router.post("/register", response_model=AuthResponse, status_code=status.HTTP_201_CREATED)
 def register(
-    payload: RegisterRequest,
-    store: AuthStore = Depends(get_user_store),
-    settings: Settings = Depends(get_settings),
-) -> TokenResponse:
-    user = store.register_candidate(payload)
-    token = create_access_token(user, settings=settings)
-    return TokenResponse(
-        access_token=token,
-        user=user,
-        conversation_rattachee=payload.session_id is not None,
-    )
-
-
-@router.get(
-    "/me",
-    response_model=UserPublic,
-    summary="Profil du compte connecté",
-    responses={401: {"description": "Non authentifié"}},
-)
-def get_me(current_user: UserPublic = Depends(get_current_user)) -> UserPublic:
-    return current_user
-
-
-@router.post(
-    "/change-password",
-    response_model=MessageResponse,
-    summary="Changer le mot de passe du compte connecté",
-    responses={
-        401: {"description": "Authentification requise ou mot de passe actuel incorrect"},
-    },
-)
-def change_password(
-    payload: ChangePasswordRequest,
-    current_user: UserPublic = Depends(get_current_user),
-    store: AuthStore = Depends(get_user_store),
-) -> MessageResponse:
-    if not store.change_password(
-        current_user.id, payload.current_password, payload.new_password
-    ):
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Le mot de passe actuel est incorrect.",
-            headers={"WWW-Authenticate": "Bearer"},
+    data: RegisterRequest,
+    auth_service: AuthService = Depends(get_auth_service),
+    settings: JWTSettings = Depends(get_jwt_settings),
+    attachment_service: ConversationAttachmentService = Depends(
+        get_conversation_attachment_service
+    ),
+) -> AuthResponse:
+    try:
+        user = auth_service.register_candidate(
+            nom=data.nom,
+            prenom=data.prenom,
+            email=data.email,
+            password=data.password,
+            langue_preferee=data.langue_preferee,
         )
-    return MessageResponse(message="Votre mot de passe a été modifié avec succès.")
-
-
-@router.get(
-    "/admin/overview",
-    response_model=AdminOverviewResponse,
-    summary="Vérification et synthèse réservées à l'administrateur",
-    responses={
-        401: {"description": "Non authentifié"},
-        403: {"description": "Rôle administrateur requis"},
-    },
-)
-def admin_overview(
-    admin: UserPublic = Depends(require_admin),
-    store: AuthStore = Depends(get_user_store),
-    settings: Settings = Depends(get_settings),
-) -> AdminOverviewResponse:
-    total, admins, candidates = store.get_counts()
-    return AdminOverviewResponse(
-        admin=admin,
-        store=settings.auth_user_store,  # type: ignore[arg-type]
-        total_users=total,
-        total_admins=admins,
-        total_candidates=candidates,
+    except DuplicateEmail as exc:
+        raise HTTPException(status_code=409, detail="An account already uses this email") from exc
+    except DatabaseUnavailable as exc:
+        raise HTTPException(status_code=503, detail="Account database is unavailable") from exc
+    attached = _try_attach_session(data.session_id, user, attachment_service)
+    return AuthResponse(
+        access_token=create_access_token(user, settings),
+        user=_public_user(user),
+        conversation_rattachee=attached,
     )
 
 
-@router.get(
-    "/admin/users",
-    response_model=list[UserPublic],
-    summary="Lister les comptes utilisateurs (admin uniquement)",
-    responses={
-        401: {"description": "Non authentifié"},
-        403: {"description": "Rôle administrateur requis"},
-    },
-)
-def admin_list_users(
-    _admin: UserPublic = Depends(require_admin),
-    store: AuthStore = Depends(get_user_store),
-) -> list[UserPublic]:
-    return store.list_users()
+@router.post("/login", response_model=AuthResponse)
+def login(
+    data: LoginRequest,
+    auth_service: AuthService = Depends(get_auth_service),
+    settings: JWTSettings = Depends(get_jwt_settings),
+    attachment_service: ConversationAttachmentService = Depends(
+        get_conversation_attachment_service
+    ),
+) -> AuthResponse:
+    try:
+        user = auth_service.authenticate(data.email, data.password)
+    except InvalidCredentials as exc:
+        raise HTTPException(
+            status_code=401,
+            detail="Invalid email or password",
+            headers={"WWW-Authenticate": "Bearer"},
+        ) from exc
+    except DatabaseUnavailable as exc:
+        raise HTTPException(status_code=503, detail="Account database is unavailable") from exc
+    attached = _try_attach_session(data.session_id, user, attachment_service)
+    return AuthResponse(
+        access_token=create_access_token(user, settings),
+        user=_public_user(user),
+        conversation_rattachee=attached,
+    )
 
 
-@router.post(
-    "/forgot-password",
-    response_model=ForgotPasswordResponse,
-    summary="Générer un nouveau mot de passe fonctionnel et l'envoyer par e-mail",
-    responses={404: {"description": "Aucun compte trouvé pour cette adresse e-mail"}},
-)
+@router.get("/me", response_model=PublicUser)
+def me(user: UserAccount = Depends(get_current_user)) -> PublicUser:
+    return _public_user(user)
+
+
+@router.post("/forgot-password", response_model=ForgotPasswordResponse)
 def forgot_password(
     payload: ForgotPasswordRequest,
-    store: AuthStore = Depends(get_user_store),
+    repository: PasswordResetRepository = Depends(get_password_reset_repository),
     settings: Settings = Depends(get_settings),
 ) -> ForgotPasswordResponse:
-    created = store.create_password_reset_token(
+    created = repository.create_password_reset_token(
         payload.email,
         settings.password_reset_expire_minutes,
     )
     if created is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            detail="Aucun compte n’a encore été créé avec cette adresse e-mail. Veuillez d’abord vous inscrire.",
+            detail="Aucun compte n’a encore été créé avec cette adresse e-mail.",
         )
 
     user, raw_token = created
@@ -184,8 +165,6 @@ def forgot_password(
         f"{settings.frontend_base_url.rstrip('/')}"
         f"/reinitialiser-mot-de-passe#token={raw_token}"
     )
-
-    email_sent = False
     dev_reset_url: str | None = None
     try:
         email_sent = send_password_reset_email(
@@ -198,18 +177,21 @@ def forgot_password(
         )
     except (smtplib.SMTPException, OSError) as exc:
         logging.getLogger(__name__).error(
-            "SMTP send error (%s)", type(exc).__name__
+            "Password reset email failed (%s)", type(exc).__name__
         )
-        if settings.environment.lower() == "development":
-            dev_reset_url = reset_url
-        else:
+        if settings.environment.lower() != "development":
             raise HTTPException(
                 status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
                 detail="Service d’envoi d’e-mail temporairement indisponible.",
             ) from None
+        email_sent = False
 
     if email_sent:
-        store.set_password(user.id, temp_password)
+        if repository.set_password(user.id, temp_password) is None:
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="Impossible de modifier le mot de passe du compte.",
+            )
     elif settings.environment.lower() == "development":
         dev_reset_url = reset_url
     else:
@@ -220,8 +202,7 @@ def forgot_password(
 
     return ForgotPasswordResponse(
         message=(
-            "Un nouveau mot de passe fonctionnel vient d’être envoyé par e-mail "
-            "(il remplace l’ancien)."
+            "Un nouveau mot de passe fonctionnel vient d’être envoyé par e-mail."
             if email_sent
             else "Aucun serveur SMTP actif : utilisez le lien local ci-dessous pour définir un nouveau mot de passe."
         ),
@@ -229,20 +210,79 @@ def forgot_password(
     )
 
 
-@router.post(
-    "/reset-password",
-    response_model=MessageResponse,
-    summary="Réinitialiser le mot de passe via le jeton reçu par e-mail",
-    responses={400: {"description": "Jeton invalide ou expiré"}},
-)
+@router.post("/reset-password", response_model=MessageResponse)
 def reset_password(
     payload: ResetPasswordRequest,
-    store: AuthStore = Depends(get_user_store),
+    repository: PasswordResetRepository = Depends(get_password_reset_repository),
 ) -> MessageResponse:
-    updated = store.consume_password_reset_token(payload.token, payload.new_password)
-    if updated is None:
+    user = repository.consume_password_reset_token(
+        payload.token,
+        payload.new_password,
+    )
+    if user is None:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Lien de réinitialisation invalide ou expiré.",
         )
     return MessageResponse(message="Votre mot de passe a été modifié avec succès.")
+
+
+@router.post("/change-password", response_model=MessageResponse)
+def change_password(
+    payload: ChangePasswordRequest,
+    current_user: UserAccount = Depends(get_current_user),
+    repository: PasswordResetRepository = Depends(get_password_reset_repository),
+) -> MessageResponse:
+    if not repository.change_password(
+        current_user.id,
+        payload.current_password,
+        payload.new_password,
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Le mot de passe actuel est incorrect.",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    return MessageResponse(message="Votre mot de passe a été modifié avec succès.")
+
+
+@router.get("/admin/overview", response_model=AdminOverviewResponse)
+def admin_overview(
+    admin: UserAccount = Depends(require_admin),
+    repository: UserRepository = Depends(get_user_repository),
+    settings: Settings = Depends(get_settings),
+) -> AdminOverviewResponse:
+    try:
+        total, admins, candidates = repository.get_counts()
+    except DatabaseUnavailable as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Account database is unavailable",
+        ) from exc
+    store = (
+        "memory"
+        if os.environ.get("AUTH_USE_IN_MEMORY", "").lower() == "true"
+        else settings.auth_user_store
+    )
+    return AdminOverviewResponse(
+        admin=_public_user(admin),
+        store=store,
+        total_users=total,
+        total_admins=admins,
+        total_candidates=candidates,
+    )
+
+
+@router.get("/admin/users", response_model=list[PublicUser])
+def admin_list_users(
+    _admin: UserAccount = Depends(require_admin),
+    repository: UserRepository = Depends(get_user_repository),
+) -> list[PublicUser]:
+    try:
+        users = repository.list_users()
+    except DatabaseUnavailable as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Account database is unavailable",
+        ) from exc
+    return [_public_user(user) for user in users]

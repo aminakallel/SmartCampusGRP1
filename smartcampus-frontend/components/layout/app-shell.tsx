@@ -54,6 +54,9 @@ export default function AppShell({ children }: { children: ReactNode }) {
     isHydrated,
     storageError,
   } = useConversations();
+  const historyConversations = conversations.filter(
+    (conversation) => conversation.messages.length > 0,
+  );
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [editingConversation, setEditingConversation] = useState<{
@@ -200,7 +203,14 @@ export default function AppShell({ children }: { children: ReactNode }) {
                   href={item.href}
                   aria-current={isActive ? "page" : undefined}
                   title={collapsed ? item.label : undefined}
-                  onClick={() => setMobileOpen(false)}
+                  onClick={(event) => {
+                    if (item.href === ROUTES.chat) {
+                      event.preventDefault();
+                      startConversation();
+                      return;
+                    }
+                    setMobileOpen(false);
+                  }}
                   className={cn(
                     "flex h-11 items-center gap-3 rounded-lg px-3 text-sm transition-colors",
                     isActive
@@ -238,12 +248,12 @@ export default function AppShell({ children }: { children: ReactNode }) {
                 </p>
               ) : null}
               <div className="mt-2 space-y-1">
-                {conversations.length === 0 ? (
+                {historyConversations.length === 0 ? (
                   <p className="px-2 py-2 text-xs leading-relaxed text-muted">
                     Vos conversations apparaîtront ici.
                   </p>
                 ) : (
-                  conversations.map((conversation) => (
+                  historyConversations.map((conversation) => (
                     <div
                       key={conversation.id}
                       className={cn(

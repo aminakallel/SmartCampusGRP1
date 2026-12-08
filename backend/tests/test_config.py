@@ -18,6 +18,12 @@ def test_default_database_port_does_not_target_odoo(monkeypatch) -> None:
     assert url.port == 55432
 
 
+def test_default_llm_uses_local_ollama_model() -> None:
+    settings = Settings(_env_file=None)
+    assert settings.llm_provider == "ollama"
+    assert settings.ollama_model == "mistral:instruct"
+
+
 def test_invalid_database_url_rejects_odoo_port_without_echoing_credentials() -> None:
     secret = "do-not-show-this"
     unsafe_url = f"postgresql+psycopg://student:{secret}@127.0.0.1:5432/smartcampus"

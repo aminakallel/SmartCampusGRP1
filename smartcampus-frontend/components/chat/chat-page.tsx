@@ -1,12 +1,15 @@
 "use client";
 
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useRouter } from "next/navigation";
 import { ChatProgrammeCards } from "@/components/chat/programme-cards";
 import { useConversations } from "@/components/providers/conversation-provider";
 import { Badge } from "@/components/ui/badge";
 import Button from "@/components/ui/button";
 import { Icon } from "@/components/ui/icons";
+import { apiConfig } from "@/lib/config";
 import { useTranslation } from "@/lib/i18n";
+import { ROUTES } from "@/lib/routes";
 
 const suggestedQuestions = [
   "Quelles formations propose l’IIT ?",
@@ -16,9 +19,11 @@ const suggestedQuestions = [
 ];
 
 export default function ChatPage() {
+  const router = useRouter();
   const { t } = useTranslation();
   const {
     activeConversation,
+    createConversation,
     isHydrated,
     isSending,
     storageError,
@@ -29,6 +34,16 @@ export default function ChatPage() {
   const [draft, setDraft] = useState("");
   const scrollContainer = useRef<HTMLDivElement>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
+  const handledNewConversation = useRef(false);
+
+  useEffect(() => {
+    if (!isHydrated || handledNewConversation.current) return;
+    if (new URLSearchParams(window.location.search).get("new") !== "1") return;
+
+    handledNewConversation.current = true;
+    createConversation();
+    router.replace(ROUTES.chat, { scroll: false });
+  }, [createConversation, isHydrated, router]);
 
   useEffect(() => {
     const reducedMotion = window.matchMedia(
@@ -67,7 +82,9 @@ export default function ChatPage() {
             Orientation et formations IIT · ISB
           </p>
         </div>
-        <Badge tone="neutral">Données de démonstration</Badge>
+        <Badge tone={apiConfig.useMock ? "neutral" : "success"}>
+          {apiConfig.useMock ? "Données de démonstration" : "Connecté · API & LLM"}
+        </Badge>
       </header>
 
       <div
@@ -103,9 +120,9 @@ export default function ChatPage() {
               Bonjour, comment pouvons-nous vous orienter ?
             </h2>
             <p className="mt-3 max-w-xl leading-7 text-muted">
-              Posez une question sur les formations de l’IIT ou de l’ISB.
-              L’assistant s’appuie sur des données locales de démonstration,
-              sans connexion au Backend.
+              {apiConfig.useMock
+                ? "Posez une question sur les formations de l’IIT ou de l’ISB. L’assistant s’appuie sur des données locales de démonstration, sans connexion au Backend."
+                : "Posez votre question en français, tunisien ou Arabizi sur les parcours de l’IIT et de l’ISB."}
             </p>
             <div className="mt-7 grid gap-3 sm:grid-cols-2">
               {suggestedQuestions.map((question) => (

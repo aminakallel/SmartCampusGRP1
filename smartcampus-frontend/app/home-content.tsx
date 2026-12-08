@@ -76,7 +76,7 @@ export default function HomeContent() {
               </p>
               <div className="mt-7 flex flex-wrap gap-3">
                 <Link
-                  href={ROUTES.chat}
+                  href={ROUTES.newChat}
                   className={buttonStyles("primary", "md")}
                 >
                   <Icon name="message" size={18} />
@@ -174,7 +174,7 @@ export default function HomeContent() {
                 </p>
               </div>
               <Link
-                href={ROUTES.chat}
+                href={ROUTES.newChat}
                 className={buttonStyles("ghost", "sm", "shrink-0")}
               >
                 Demander conseil
@@ -236,7 +236,7 @@ export default function HomeContent() {
                 les métiers après chaque formation.
               </p>
               <Link
-                href={ROUTES.chat}
+                href={ROUTES.newChat}
                 className={buttonStyles("ghost", "sm", "mt-5")}
               >
                 Poser une question à l’assistant
@@ -257,7 +257,7 @@ export default function HomeContent() {
               </p>
             </div>
             <Link
-              href={ROUTES.chat}
+              href={ROUTES.newChat}
               className={buttonStyles(
                 "secondary",
                 "md",

@@ -253,9 +253,12 @@ export function getAccessToken(): string | null {
 
 export async function verifySession(): Promise<SessionUser | null> {
   const token = getAccessToken();
-  if (!token || !apiConfig.isConfigured) {
-    if (token) logout();
+  if (!token) {
     return null;
+  }
+  if (!apiConfig.isConfigured) {
+    console.warn("La vérification de session est indisponible : backend non configuré.");
+    return getSnapshot();
   }
 
   let response: Response;
@@ -264,26 +267,32 @@ export async function verifySession(): Promise<SessionUser | null> {
       `${apiConfig.baseUrl.replace(/\/+$/, "")}/api/v1/auth/me`,
       { headers: { Accept: "application/json", Authorization: `Bearer ${token}` } },
     );
-  } catch {
-    logout();
-    return null;
+  } catch (error) {
+    console.warn("La vérification de session a échoué; la session locale est conservée.", error);
+    return getSnapshot();
   }
 
   if (!response.ok) {
-    logout();
-    return null;
+    if (response.status === 401 || response.status === 403) {
+      logout();
+      return null;
+    }
+    console.warn(
+      `La vérification de session a échoué (${response.status}); la session locale est conservée.`,
+    );
+    return getSnapshot();
   }
 
   let body: unknown = null;
   try {
     body = await response.json();
-  } catch {
-    logout();
-    return null;
+  } catch (error) {
+    console.warn("Réponse de vérification de session invalide; session locale conservée.", error);
+    return getSnapshot();
   }
   if (!isBackendUser(body)) {
-    logout();
-    return null;
+    console.warn("Réponse de vérification de session invalide; session locale conservée.");
+    return getSnapshot();
   }
 
   const user = userFromResponse(body);

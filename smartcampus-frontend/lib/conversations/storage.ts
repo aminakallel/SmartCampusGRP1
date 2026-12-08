@@ -21,6 +21,19 @@ function isConversation(value: unknown): value is Conversation {
   );
 }
 
+function withoutEmptyConversations(store: ConversationStore): ConversationStore {
+  const conversations = store.conversations.filter(
+    (conversation) => conversation.messages.length > 0,
+  );
+  const activeConversationId = conversations.some(
+    (conversation) => conversation.id === store.activeConversationId,
+  )
+    ? store.activeConversationId
+    : conversations[0]?.id ?? null;
+
+  return { conversations, activeConversationId };
+}
+
 export function loadConversationStore(userId: string): ConversationStore {
   const stored = window.localStorage.getItem(storageKey(userId));
   if (!stored) return { conversations: [], activeConversationId: null };
@@ -40,15 +53,18 @@ export function loadConversationStore(userId: string): ConversationStore {
     throw new Error("Le format de l’historique local est invalide.");
   }
 
-  return {
+  return withoutEmptyConversations({
     conversations: value.conversations,
     activeConversationId: value.activeConversationId,
-  };
+  });
 }
 
 export function saveConversationStore(
   userId: string,
   store: ConversationStore,
 ): void {
-  window.localStorage.setItem(storageKey(userId), JSON.stringify(store));
+  window.localStorage.setItem(
+    storageKey(userId),
+    JSON.stringify(withoutEmptyConversations(store)),
+  );
 }

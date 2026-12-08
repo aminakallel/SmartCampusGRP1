@@ -1,5 +1,13 @@
-from fastapi import APIRouter, Depends
+from functools import lru_cache
 
+from fastapi import APIRouter, Depends
+from sqlalchemy.orm import Session
+
+from app.catalogue_consultation.postgres_repository import PostgresCatalogueRepository
+from app.catalogue_consultation.repository import (
+    CatalogueRepository,
+    MockCatalogueRepository,
+)
 from app.conversation.schemas import (
     ConversationRequest,
     ConversationResponse,
@@ -9,6 +17,8 @@ from app.conversation_memory.router import get_memory_service
 from app.llm.router import get_llm_service
 from app.conversation_memory.service import TemporaryMemoryService
 from app.llm.service import LLMService
+from app.core.config import Settings, get_settings
+from app.db.database import get_db
 
 
 router = APIRouter(
@@ -17,13 +27,29 @@ router = APIRouter(
 )
 
 
+@lru_cache
+def _get_local_catalogue_repository() -> MockCatalogueRepository:
+    return MockCatalogueRepository()
+
+
+def get_chat_catalogue_repository(
+    settings: Settings = Depends(get_settings),
+    db: Session = Depends(get_db),
+) -> CatalogueRepository:
+    if settings.environment.lower() == "development":
+        return _get_local_catalogue_repository()
+    return PostgresCatalogueRepository(db)
+
+
 def get_conversation_service(
     memory_service: TemporaryMemoryService = Depends(get_memory_service),
     llm_service: LLMService = Depends(get_llm_service),
+    catalogue_repository: CatalogueRepository = Depends(get_chat_catalogue_repository),
 ) -> ConversationService:
     return ConversationService(
         memory_service=memory_service,
         llm_service=llm_service,
+        catalogue_repository=catalogue_repository,
     )
 
 

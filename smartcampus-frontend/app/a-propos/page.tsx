@@ -50,7 +50,7 @@ export default function AboutPage() {
       </div>
 
       <Link
-        href={ROUTES.chat}
+        href={ROUTES.newChat}
         className={buttonStyles("primary", "md", "mt-8")}
       >
         Discuter avec l’assistant

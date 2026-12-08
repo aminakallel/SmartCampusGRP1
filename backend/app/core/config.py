@@ -8,6 +8,18 @@ from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy.engine import make_url
 from sqlalchemy.exc import ArgumentError
+from dotenv import load_dotenv
+
+ALLOWED_PG_DRIVERS = {"postgresql", "postgres", "postgresql+psycopg"}
+ALLOWED_LLM_PROVIDERS = {"mock", "agents", "ollama"}
+_ENV_FILE = Path(__file__).resolve().parents[2] / ".env"
+_DEFAULT_MEMORY_STORE_PATH = _ENV_FILE.parent / ".smartcampus_memory_users.json"
+load_dotenv(_ENV_FILE, override=False)
+
+
+def _replace_scheme(url: str, scheme: str) -> str:
+    prefix, sep, rest = url.partition("://")
+    return f"{scheme}{sep}{rest}" if sep else url
 
 
 class Settings(BaseSettings):
@@ -17,11 +29,11 @@ class Settings(BaseSettings):
     database_url: str = "postgresql+psycopg://smartcampus:change-me-local@127.0.0.1:55432/smartcampus"
     log_level: str = "INFO"
     cors_origins: str = ""
-    jwt_secret_key: str = ""
+    jwt_secret_key: str = Field(default="", repr=False)
     jwt_algorithm: str = "HS256"
     access_token_expire_minutes: int = 60
     auth_user_store: str = "postgres"
-    smartcampus_memory_store_path: Path | None = None
+    smartcampus_memory_store_path: Path = _DEFAULT_MEMORY_STORE_PATH
     smartcampus_demo_admin_password: str = Field(default="", repr=False)
     frontend_base_url: str = "http://localhost:3000"
     password_reset_expire_minutes: int = 30
@@ -29,13 +41,15 @@ class Settings(BaseSettings):
     smtp_port: int = 587
     smtp_username: str = ""
     smtp_password: str = Field(default="", repr=False)
-    smtp_from_email: str = "smartcompusNAU@gmail.com"
+    smtp_from_email: str = "no-reply@smartcampus.local"
     smtp_use_tls: bool = True
-    llm_timeout_seconds: float = Field(default=30.0, gt=0, le=120)
-    agents_base_url: str = "http://agents:8001"
-    llm_provider: str = "mock"
+    llm_timeout_seconds: float = Field(default=90.0, gt=0, le=180)
+    agents_base_url: str = "http://127.0.0.1:8001"
+    ollama_base_url: str = "http://127.0.0.1:11434"
+    ollama_model: str = "mistral:instruct"
+    llm_provider: str = "ollama"
     model_config = SettingsConfigDict(
-        env_file=str(Path(__file__).resolve().parents[2] / ".env"),
+        env_file=str(_ENV_FILE),
         env_file_encoding="utf-8",
         extra="ignore",
         hide_input_in_errors=True,
@@ -50,36 +64,20 @@ class Settings(BaseSettings):
         except (ArgumentError, ValueError):
             raise ValueError("DATABASE_URL must be a valid PostgreSQL URL") from None
 
-        if url.drivername != "postgresql+psycopg" or not url.host or not url.database:
+        if url.drivername not in ALLOWED_PG_DRIVERS or not url.host or not url.database:
             raise ValueError("DATABASE_URL must identify a PostgreSQL database using psycopg")
 
         if url.host.lower() in {"localhost", "127.0.0.1", "::1"} and port in (None, 5432):
             raise ValueError("Local DATABASE_URL must not use port 5432, reserved for PostgreSQL Odoo")
         return value
 
-    @field_validator("cors_origins")
+    @field_validator("llm_provider")
     @classmethod
-    def validate_cors_origins(cls, value: str) -> str:
-        origins = [origin.strip().rstrip("/") for origin in value.split(",") if origin.strip()]
-        for origin in origins:
-            parsed = urlsplit(origin)
-            try:
-                parsed.port
-            except ValueError:
-                raise ValueError("CORS_ORIGINS contains an invalid port") from None
-            if (
-                origin == "*"
-                or parsed.scheme not in {"http", "https"}
-                or not parsed.netloc
-                or not parsed.hostname
-                or parsed.path
-                or parsed.query
-                or parsed.fragment
-                or parsed.username
-                or parsed.password
-            ):
-                raise ValueError("CORS_ORIGINS must contain explicit HTTP(S) origins; wildcard is forbidden")
-        return ",".join(dict.fromkeys(origins))
+    def validate_llm_provider(cls, value: str) -> str:
+        normalized = value.strip().lower()
+        if normalized not in ALLOWED_LLM_PROVIDERS:
+            raise ValueError("LLM_PROVIDER must be 'mock', 'agents', or 'ollama'")
+        return normalized
 
     @field_validator("jwt_secret_key")
     @classmethod
@@ -112,13 +110,53 @@ class Settings(BaseSettings):
     @field_validator("auth_user_store")
     @classmethod
     def validate_auth_user_store(cls, value: str) -> str:
-        if value not in {"postgres", "memory"}:
+        normalized = value.strip().lower()
+        if normalized not in {"postgres", "memory"}:
             raise ValueError("AUTH_USER_STORE must be 'postgres' or 'memory'")
-        return value
+        return normalized
+
+    @field_validator("cors_origins")
+    @classmethod
+    def validate_cors_origins(cls, value: str) -> str:
+        origins = [origin.strip().rstrip("/") for origin in value.split(",") if origin.strip()]
+        for origin in origins:
+            parsed = urlsplit(origin)
+            try:
+                parsed.port
+            except ValueError:
+                raise ValueError("CORS_ORIGINS contains an invalid port") from None
+            if (
+                origin == "*"
+                or parsed.scheme not in {"http", "https"}
+                or not parsed.netloc
+                or not parsed.hostname
+                or parsed.path
+                or parsed.query
+                or parsed.fragment
+                or parsed.username
+                or parsed.password
+            ):
+                raise ValueError("CORS_ORIGINS must contain explicit HTTP(S) origins; wildcard is forbidden")
+        return ",".join(dict.fromkeys(origins))
+
+    @property
+    def sqlalchemy_database_url(self) -> str:
+        """URL normalisée pour SQLAlchemy + psycopg."""
+        return _replace_scheme(self.database_url, "postgresql+psycopg")
+
+    @property
+    def psycopg_database_url(self) -> str:
+        """URL normalisée pour les connexions psycopg directes."""
+        return _replace_scheme(self.database_url, "postgresql")
 
     @property
     def allowed_origins(self) -> list[str]:
-        return [origin for origin in self.cors_origins.split(",") if origin]
+        origins = [origin for origin in self.cors_origins.split(",") if origin]
+        if origins:
+            return origins
+        if self.environment.lower() == "development":
+            return ["http://localhost:3000", "http://127.0.0.1:3000"]
+        return []
 
 
 @lru_cache

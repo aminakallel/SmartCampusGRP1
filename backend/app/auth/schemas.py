@@ -1,107 +1,109 @@
-"""Pydantic schemas for SA-28 authentication and admin access endpoints."""
-
-from __future__ import annotations
-
+import re
 from typing import Literal
 from uuid import UUID
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, UUID4, field_validator
 
-from app.core.passwords import validate_password
-
-RoleUtilisateur = Literal["candidat", "admin"]
-LangueEchange = Literal["fr", "tunisien", "arabizi"]
+from app.auth.models import UserRole
 
 
-def _normalize_email(value: str) -> str:
-    cleaned = value.strip().lower()
-    if "@" not in cleaned or cleaned.startswith("@") or cleaned.endswith("@"):
-        raise ValueError("Adresse e-mail invalide")
-    local, _, domain = cleaned.partition("@")
-    if not local or "." not in domain or domain.startswith(".") or domain.endswith("."):
-        raise ValueError("Adresse e-mail invalide")
-    return cleaned
-
-
-def _clean_name(value: str) -> str:
-    cleaned = value.strip()
-    if not 2 <= len(cleaned) <= 100:
-        raise ValueError("Doit contenir entre 2 et 100 caractères")
-    return cleaned
-
-
-class UserPublic(BaseModel):
-    """Public representation of an authenticated user (never includes password hash)."""
-
-    id: str
-    nom: str
-    prenom: str
-    email: str
-    role: RoleUtilisateur
-    langue_preferee: LangueEchange = "fr"
-    est_actif: bool = True
-
-
-class LoginRequest(BaseModel):
-    """Email + password credentials for user or admin login."""
-
-    email: str = Field(min_length=3, max_length=255)
-    password: str = Field(min_length=1, max_length=1024)
-
-    @field_validator("email")
-    @classmethod
-    def validate_email(cls, value: str) -> str:
-        return _normalize_email(value)
+EMAIL_PATTERN = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
 
 class RegisterRequest(BaseModel):
-    """Public candidate registration payload (role is always 'candidat')."""
+    model_config = ConfigDict(extra="forbid")
 
-    nom: str
-    prenom: str
     email: str = Field(min_length=3, max_length=255)
-    password: str = Field(min_length=12, max_length=1024)
-    langue_preferee: LangueEchange = "fr"
-    session_id: UUID | None = None
+    password: str = Field(min_length=8, max_length=128)
+    nom: str = Field(min_length=2, max_length=50)
+    prenom: str = Field(min_length=2, max_length=50)
+    langue_preferee: Literal["fr", "tunisien", "arabizi"] = "fr"
+    session_id: UUID4 | None = None
+
+    @field_validator("email")
+    @classmethod
+    def normalize_and_validate_email(cls, value: str) -> str:
+        normalized = value.strip().lower()
+        if len(normalized) > 255 or not EMAIL_PATTERN.fullmatch(normalized):
+            raise ValueError("email must be a valid address")
+        return normalized
 
     @field_validator("nom", "prenom")
     @classmethod
-    def validate_names(cls, value: str) -> str:
-        return _clean_name(value)
+    def normalize_name(cls, value: str) -> str:
+        normalized = value.strip()
+        if not 2 <= len(normalized) <= 50:
+            raise ValueError("name must contain 2 to 50 characters")
+        return normalized
+
+
+class LoginRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    email: str = Field(min_length=3, max_length=255)
+    password: str = Field(min_length=1, max_length=128)
+    session_id: UUID4 | None = None
 
     @field_validator("email")
     @classmethod
-    def validate_email(cls, value: str) -> str:
-        return _normalize_email(value)
+    def normalize_and_validate_email(cls, value: str) -> str:
+        normalized = value.strip().lower()
+        if len(normalized) > 255 or not EMAIL_PATTERN.fullmatch(normalized):
+            raise ValueError("email must be a valid address")
+        return normalized
+
+
+class PublicUser(BaseModel):
+    id: UUID
+    nom: str
+    prenom: str
+    email: str
+    role: UserRole
+    langue_preferee: str
+
+
+class AuthResponse(BaseModel):
+    access_token: str
+    token_type: Literal["bearer"] = "bearer"
+    user: PublicUser
+    conversation_rattachee: bool = False
 
 
 class ForgotPasswordRequest(BaseModel):
-    """Request to initiate a password reset email."""
+    model_config = ConfigDict(extra="forbid")
 
     email: str = Field(min_length=3, max_length=255)
 
     @field_validator("email")
     @classmethod
-    def validate_email(cls, value: str) -> str:
-        return _normalize_email(value)
+    def normalize_and_validate_email(cls, value: str) -> str:
+        normalized = value.strip().lower()
+        if not EMAIL_PATTERN.fullmatch(normalized):
+            raise ValueError("email must be a valid address")
+        return normalized
 
 
 class ForgotPasswordResponse(BaseModel):
-    """Generic response that avoids disclosing whether an email exists in production."""
-
     message: str
     dev_reset_url: str | None = None
 
 
 class ResetPasswordRequest(BaseModel):
-    """Complete a password reset using the emailed token."""
+    model_config = ConfigDict(extra="forbid")
 
     token: str = Field(min_length=16, max_length=512)
     new_password: str = Field(min_length=12, max_length=1024)
 
+    @field_validator("new_password")
+    @classmethod
+    def validate_new_password(cls, value: str) -> str:
+        if not value.strip() or len(value.encode("utf-8")) > 1024:
+            raise ValueError("password must not be blank and must be at most 1024 bytes")
+        return value
+
 
 class ChangePasswordRequest(BaseModel):
-    """Change the authenticated user's password."""
+    model_config = ConfigDict(extra="forbid")
 
     current_password: str = Field(min_length=1, max_length=1024)
     new_password: str = Field(min_length=12, max_length=1024)
@@ -109,29 +111,17 @@ class ChangePasswordRequest(BaseModel):
     @field_validator("new_password")
     @classmethod
     def validate_new_password(cls, value: str) -> str:
-        validate_password(value)
+        if not value.strip() or len(value.encode("utf-8")) > 1024:
+            raise ValueError("password must not be blank and must be at most 1024 bytes")
         return value
 
 
 class MessageResponse(BaseModel):
-    """Simple confirmation message envelope."""
-
     message: str
 
 
-class TokenResponse(BaseModel):
-    """Bearer JWT response returned by login and register endpoints."""
-
-    access_token: str
-    token_type: Literal["bearer"] = "bearer"
-    user: UserPublic
-    conversation_rattachee: bool = False
-
-
 class AdminOverviewResponse(BaseModel):
-    """Summary returned to verified administrators."""
-
-    admin: UserPublic
+    admin: PublicUser
     store: Literal["postgres", "memory"]
     total_users: int
     total_admins: int

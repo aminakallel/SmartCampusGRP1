@@ -2,6 +2,11 @@ import {
   buildMockReply,
   type AssistantReply,
 } from "@/lib/assistant";
+import { apiConfig } from "@/lib/config";
+import {
+  ensureVisitorSession,
+  sendConversationMessage,
+} from "@/lib/services/chat";
 
 export interface AssistantResponse {
   content: string;
@@ -9,7 +14,7 @@ export interface AssistantResponse {
 }
 
 export interface AssistantService {
-  replyTo(message: string): Promise<AssistantResponse>;
+  replyTo(message: string, sessionScope?: string): Promise<AssistantResponse>;
 }
 
 const mockAssistantService: AssistantService = {
@@ -59,6 +64,20 @@ const mockAssistantService: AssistantService = {
   },
 };
 
+const apiAssistantService: AssistantService = {
+  async replyTo(message, sessionScope = "chat") {
+    const sessionId = await ensureVisitorSession(sessionScope);
+    const result = await sendConversationMessage(sessionId, message);
+    return {
+      content: result.response,
+      reply: {
+        intent: "general",
+        programmes: [],
+      },
+    };
+  },
+};
+
 export function getAssistantService(): AssistantService {
-  return mockAssistantService;
+  return apiConfig.useMock ? mockAssistantService : apiAssistantService;
 }
