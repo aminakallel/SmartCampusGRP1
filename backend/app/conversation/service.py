@@ -1,24 +1,71 @@
 from datetime import datetime, timedelta, timezone
+from functools import lru_cache
 import json
+from pathlib import Path
 import re
 import unicodedata
 
 from app.catalogue_consultation.schemas import Programme
-from app.conversation.schemas import ConversationResponse
+from app.conversation.schemas import (
+    ConversationHistoryMessage,
+    ConversationResponse,
+)
 from app.conversation_memory.service import TemporaryMemoryService
 from app.catalogue_consultation.repository import CatalogueRepository
 from app.core.errors import AppError
 from app.llm.service import LLMService
 
 
-_GREETING_MESSAGES = {"bonjour", "salut", "bonsoir", "hello", "aslema", "salam"}
+_GREETING_MESSAGES = {"bonjour", "salut", "bonsoir", "hello", "aslema", "salam", "marhba"}
+_THANKS_MESSAGES = {"merci", "merci beaucoup", "chokran", "shokran", "thanks", "thank you", "yaatik essaha", "aaychek", "3aychek"}
 _CHECK_IN_MESSAGES = {
     "cv",
     "ça va",
     "ca va",
     "comment ça va",
     "comment ca va",
+    "labes",
+    "labess",
 }
+_TARIFF_TERMS = {
+    "tarif",
+    "tarifs",
+    "prix",
+    "frais",
+    "scolarite",
+    "cout",
+    "mensualite",
+    "mensualites",
+    "echeance",
+    "echeances",
+    "remise",
+    "paiement",
+    "payer",
+    "flous",
+    "tkallef",
+    "dt",
+    "tnd",
+    "eur",
+}
+_PREINSCRIPTION_TERMS = {
+    "preinscription",
+    "preinscrire",
+    "inscrire",
+    "postuler",
+    "candidater",
+}
+_SYNONYM_TOKENS = {
+    "cyber": "cybersecurite",
+    "dev": "developpement",
+    "compta": "comptabilite",
+    "rh": "ressources humaines",
+    "elec": "electrique",
+    "meca": "mecanique",
+    "indus": "industriel",
+    "econ": "economiques",
+    "eco": "economiques",
+}
+_TARIFS_DIR = Path(__file__).resolve().parent.parent / "catalogue_consultation" / "data"
 _CATALOGUE_STOP_WORDS = {
     "a",
     "aller",
@@ -181,6 +228,8 @@ _ARABIZI_WORDS = {
     "9adeh": "combien",
     "kifech": "comment",
     "kifesh": "comment",
+    "labes": "ca va",
+    "labess": "ca va",
     "marhba": "bonjour",
     "men": "de",
     "moyenni": "moyenne",
@@ -207,7 +256,69 @@ _ARABIZI_WORDS = {
     "nkammel": "continuer",
     "wala": "ou",
     "w": "et",
+    "flous": "tarif",
+    "tkallef": "tarif",
+    "chokran": "merci",
+    "shokran": "merci",
 }
+
+
+@lru_cache
+def _load_tariffs_index() -> tuple[dict[str, str], dict[str, str]]:
+    """Build cached human-readable tariff summaries indexed by programme slug."""
+    iit_by_slug: dict[str, str] = {}
+    isb_by_slug: dict[str, str] = {}
+
+    iit_path = _TARIFS_DIR / "tarifs_iit.json"
+    if iit_path.exists():
+        data = json.loads(iit_path.read_text(encoding="utf-8-sig"))
+        for grille in data.get("grilles", []):
+            if grille.get("categorie") != "national":
+                continue
+            devise = grille.get("devise", "DT")
+            annees = grille.get("annees", [])
+            if not annees:
+                continue
+            a1 = annees[0]
+            langue = grille.get("langue")
+            lang_label = f" ({langue})" if langue else ""
+            mensuel = a1.get("modes_paiement", {}).get("mensuel")
+            mensuel_text = (
+                f", soit {mensuel['premiere_echeance']} {devise} puis {mensuel['nombre_echeances_suivantes']}×{mensuel['echeances_suivantes']} {devise}/mois"
+                if isinstance(mensuel, dict)
+                else ""
+            )
+            summary = (
+                f"Année {a1.get('annee', 1)}{lang_label} : "
+                f"{a1.get('total')} {devise}/an "
+                f"(inscription {a1.get('droit_inscription')} {devise} + scolarité {a1.get('scolarite')} {devise}"
+                f"{mensuel_text})"
+            )
+            for slug in grille.get("programmes", []):
+                if slug not in iit_by_slug:
+                    iit_by_slug[slug] = summary
+                elif summary not in iit_by_slug[slug]:
+                    iit_by_slug[slug] += f" | {summary}"
+
+    isb_path = _TARIFS_DIR / "tarifs_isb.json"
+    if isb_path.exists():
+        data = json.loads(isb_path.read_text(encoding="utf-8-sig"))
+        devise = data.get("devise", "DT")
+        remise = data.get("paiement_comptant", {}).get("remise_pourcentage")
+        remise_text = f" (-{remise}% comptant)" if remise else ""
+        for prog in data.get("programmes", []):
+            slug = prog.get("programme_slug")
+            annees = prog.get("annees", [])
+            if not slug or not annees:
+                continue
+            a1 = annees[0]
+            isb_by_slug[slug] = (
+                f"Année {a1.get('annee', 1)} : {a1.get('tarif_ttc')} {devise} TTC/an "
+                f"(frais d'inscription {prog.get('frais_inscription')} {devise} inclus, "
+                f"mensualité {a1.get('mensualite')} {devise}/mois sur 10 mois{remise_text})"
+            )
+
+    return iit_by_slug, isb_by_slug
 
 
 def _requested_institution(normalized_message: str) -> str | None:
@@ -222,10 +333,15 @@ def _requested_institution(normalized_message: str) -> str | None:
 
 def _normalize_query(text: str) -> str:
     normalized = _normalize(text)
-    return re.sub(
+    replaced = re.sub(
         r"\b[a-z0-9]+\b",
         lambda match: _ARABIZI_WORDS.get(match.group(0), match.group(0)),
         normalized,
+    )
+    return re.sub(
+        r"\b[a-z0-9]+\b",
+        lambda match: _SYNONYM_TOKENS.get(match.group(0), match.group(0)),
+        replaced,
     )
 
 
@@ -259,12 +375,18 @@ def _small_talk_response(message: str) -> str | None:
         return "Bonjour ! Comment puis-je vous aider pour votre orientation à l'IIT ou à l'ISB ?"
     if normalized in _CHECK_IN_MESSAGES:
         return "Ça va bien, merci ! Et vous ? Je peux aussi vous aider à découvrir les formations de l'IIT ou de l'ISB."
+    if normalized in _THANKS_MESSAGES:
+        return "Avec plaisir ! N'hésitez pas si vous avez d'autres questions sur les formations, les tarifs ou la préinscription à l'IIT ou l'ISB."
     return None
 
 
 def _normalize(text: str) -> str:
     decomposed = unicodedata.normalize("NFD", text.casefold())
     return "".join(char for char in decomposed if unicodedata.category(char) != "Mn")
+
+
+def _catalogue_tokens(text: str) -> set[str]:
+    return set(re.findall(r"[a-z0-9]+", _normalize(text)))
 
 
 class ConversationService:
@@ -321,7 +443,7 @@ class ConversationService:
 
         scored = []
         for index, programme in enumerate(programmes):
-            searchable = _normalize(
+            searchable_tokens = _catalogue_tokens(
                 " ".join(
                     [
                         programme.nom,
@@ -330,7 +452,7 @@ class ConversationService:
                     ]
                 )
             )
-            score = sum(term in searchable for term in terms)
+            score = sum(term in searchable_tokens for term in terms)
             if score:
                 scored.append((score, index, programme))
         if not scored:
@@ -374,7 +496,7 @@ class ConversationService:
         if interest_terms:
             matching_programmes = []
             for programme in programmes:
-                searchable = _normalize(
+                searchable_tokens = _catalogue_tokens(
                     " ".join(
                         [
                             programme.nom,
@@ -383,7 +505,7 @@ class ConversationService:
                         ]
                     )
                 )
-                if any(term in searchable for term in interest_terms):
+                if any(term in searchable_tokens for term in interest_terms):
                     matching_programmes.append(programme)
             if not matching_programmes:
                 return (
@@ -455,7 +577,7 @@ class ConversationService:
                 for programme in licences
                 if any(
                     term
-                    in _normalize(
+                    in _catalogue_tokens(
                         " ".join(
                             [
                                 programme.nom,
@@ -507,12 +629,30 @@ class ConversationService:
             )
         return "\n".join(lines)
 
-    def _catalogue_response(self, message: str) -> str | None:
+    def _catalogue_response(
+        self,
+        message: str,
+        memory=None,
+        has_history: bool = False,
+    ) -> str | None:
         if self.catalogue_repository is None:
             return None
 
         normalized_message = _normalize_query(message)
         terms = set(re.findall(r"[a-z0-9]+", normalized_message))
+        if "admission" in terms and terms & {
+            "valide",
+            "valider",
+            "validez",
+            "confirme",
+            "confirmer",
+            "garantir",
+        }:
+            return (
+                "Je ne peux pas valider ni garantir une admission officielle. "
+                "Vérifiez les critères auprès de l'IIT ou de l'ISB."
+            )
+
         asks_licence = "licence" in terms
         asks_preparatory = bool(terms & {"prepa", "preparatoire"})
         if asks_licence and asks_preparatory:
@@ -534,6 +674,39 @@ class ConversationService:
         advice_question = bool(terms & _ADVICE_TERMS)
         course_question = bool(terms & _COURSE_TERMS)
         duration_question = bool(terms & _DURATION_TERMS)
+        tariff_question = bool(terms & _TARIFF_TERMS)
+        preinscription_question = bool(terms & _PREINSCRIPTION_TERMS)
+
+        if tariff_question:
+            iit_tariffs, isb_tariffs = _load_tariffs_index()
+            institution = _requested_institution(normalized_message)
+            candidates = programmes or self.catalogue_repository.find_all(institution, None, None)
+            lines = []
+            for programme in candidates:
+                tariff_text = iit_tariffs.get(programme.slug) or isb_tariffs.get(programme.slug)
+                if tariff_text:
+                    lines.append(f"- {programme.nom} ({programme.etablissement}) — {tariff_text}")
+            if lines:
+                limit = 8
+                shown = lines[:limit]
+                extra = f"\n… et {len(lines) - limit} autre(s) formation(s). Précisez une filière pour le tarif exact." if len(lines) > limit else ""
+                return (
+                    "Voici les tarifs officiels (étudiants tunisiens) :\n"
+                    + "\n".join(shown)
+                    + extra
+                )
+            return (
+                "Je n'ai pas trouvé de grille tarifaire pour cette formation précise. "
+                "Précisez le nom de la formation ou l'établissement (IIT ou ISB)."
+            )
+
+        if preinscription_question and not admission_question and not programmes:
+            return (
+                "Pour vous préinscrire à l'IIT ou à l'ISB :\n"
+                "1. Créez un compte candidat depuis « Créer un compte » (/inscription) ou connectez-vous.\n"
+                "2. Cliquez sur « Se préinscrire » pour choisir votre établissement et votre formation.\n"
+                "3. Votre dossier est transmis à l'administrateur pour suivi (une préinscription par compte)."
+            )
 
         if not (
             admission_question
@@ -541,7 +714,6 @@ class ConversationService:
             or advice_question
             or course_question
             or duration_question
-            or programmes
         ):
             return None
 
@@ -578,13 +750,21 @@ class ConversationService:
                 answer += " Les débouchés ne sont pas renseignés non plus."
             return answer
 
-        if advice_question and not programmes:
-            return (
-                "Pour vous orienter sans deviner, indiquez votre bac ou spécialité "
-                "et les domaines ou métiers qui vous intéressent."
-            )
-
         if advice_question:
+            if has_history or (memory is not None and memory.messages):
+                return None
+            if not _candidate_profile_summary(normalized_message):
+                return (
+                    "Pour vous orienter sans deviner, indiquez votre niveau scolaire "
+                    "(bac ou spécialité), votre moyenne et le domaine ou métier qui "
+                    "vous intéresse."
+                )
+            if not programmes:
+                return (
+                    "Je ne trouve pas de formation publiée correspondant à votre "
+                    "profil. Précisez votre spécialité ou l'établissement visé "
+                    "(IIT ou ISB)."
+                )
             lines = [
                 f"- {programme.nom} ({programme.niveau})"
                 for programme in programmes
@@ -648,11 +828,18 @@ class ConversationService:
         )
         lines = [
             f"- {programme.nom} ({programme.niveau})"
+            + (f" — {programme.lien}" if len(programmes) <= 4 and programme.lien else "")
             for programme in programmes
         ]
+        follow_up = (
+            "\nSouhaitez-vous connaître les tarifs ou les modalités de préinscription ?"
+            if len(programmes) <= 8
+            else ""
+        )
         return (
             f"Voici les formations publiées pour {institution_label} :\n"
             + "\n".join(lines)
+            + follow_up
         )
 
     def _build_prompt(
@@ -660,6 +847,7 @@ class ConversationService:
         memory,
         message: str,
         catalogue_context: list[str] | None = None,
+        history: list[ConversationHistoryMessage] | None = None,
     ) -> str:
         prompt_parts = []
 
@@ -686,18 +874,20 @@ class ConversationService:
                     )
                 )
 
-            if memory.messages:
-                prompt_parts.append("Historique de la conversation :")
+            history_items = memory.messages
+        else:
+            history_items = history or []
 
-                for item in memory.messages:
-                    if (
-                        item.role == "assistant"
-                        and item.content.lstrip().startswith("Mock response:")
-                    ):
-                        continue
-                    prompt_parts.append(
-                        f"{item.role} : {item.content}"
-                    )
+        if history_items:
+            prompt_parts.append("Historique de la conversation :")
+
+            for item in history_items[-8:]:
+                if (
+                    item.role == "assistant"
+                    and item.content.lstrip().startswith("Mock response:")
+                ):
+                    continue
+                prompt_parts.append(f"{item.role} : {item.content}")
 
         prompt_parts.append(f"user : {message}")
         prompt_parts.append("assistant :")
@@ -706,37 +896,48 @@ class ConversationService:
 
     async def send_message(
         self,
-        session_id: str,
+        session_id: str | None,
         message: str,
+        history: list[ConversationHistoryMessage] | None = None,
     ) -> ConversationResponse:
-        memory = self._get_memory_safe(session_id)
+        memory = self._get_memory_safe(session_id) if session_id else None
 
         response = _small_talk_response(message)
         if response is None:
-            response = self._catalogue_response(message)
+            response = self._catalogue_response(
+                message,
+                memory,
+                has_history=bool(history),
+            )
         if response is None:
             catalogue_context = self._catalogue_context(message)
-            prompt = self._build_prompt(memory, message, catalogue_context)
+            prompt = self._build_prompt(
+                memory,
+                message,
+                catalogue_context,
+                history=history,
+            )
             response = await self.llm_service.generate_response(prompt)
 
-        if memory is None and hasattr(self.memory_service, "create_session"):
-            self.memory_service.create_session(
+        if session_id is not None:
+            if memory is None and hasattr(self.memory_service, "create_session"):
+                self.memory_service.create_session(
+                    session_id=session_id,
+                    conversation_id=f"conv_{session_id}",
+                    expires_at=datetime.now(timezone.utc) + timedelta(hours=24),
+                )
+
+            self.memory_service.add_message(
                 session_id=session_id,
-                conversation_id=f"conv_{session_id}",
-                expires_at=datetime.now(timezone.utc) + timedelta(hours=24),
+                role="user",
+                content=message,
             )
 
-        self.memory_service.add_message(
-            session_id=session_id,
-            role="user",
-            content=message,
-        )
-
-        self.memory_service.add_message(
-            session_id=session_id,
-            role="assistant",
-            content=response,
-        )
+            self.memory_service.add_message(
+                session_id=session_id,
+                role="assistant",
+                content=response,
+            )
 
         return ConversationResponse(
             session_id=session_id,

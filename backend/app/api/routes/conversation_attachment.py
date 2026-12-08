@@ -17,7 +17,9 @@ from app.services.conversation_attachment import (
     GuestContextAlreadyClaimed,
     GuestContextNotFound,
     SessionMemoryAttachmentRepository,
+    PostgresConversationAttachmentRepository,
 )
+from app.services.postgres_guest_conversations import PostgresGuestSessionStore
 from app.services.guest_sessions import InMemoryGuestSessionStore
 
 
@@ -49,7 +51,10 @@ def get_conversation_attachment_service(
     session_store: InMemoryGuestSessionStore = Depends(get_guest_session_store),
     memory_service: TemporaryMemoryService = Depends(get_memory_service),
 ) -> ConversationAttachmentService:
-    repository = SessionMemoryAttachmentRepository(session_store, memory_service)
+    if isinstance(session_store, PostgresGuestSessionStore):
+        repository = PostgresConversationAttachmentRepository(session_store.persistence)
+    else:
+        repository = SessionMemoryAttachmentRepository(session_store, memory_service)
     return ConversationAttachmentService(repository)
 
 

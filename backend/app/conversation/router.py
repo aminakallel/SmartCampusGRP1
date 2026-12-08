@@ -59,6 +59,7 @@ async def send_message(
     service: ConversationService = Depends(get_conversation_service),
 ) -> ConversationResponse:
     return await service.send_message(
-        session_id=request.session_id,
+        session_id=str(request.session_id) if request.session_id else None,
         message=request.message,
+        history=request.history,
     )

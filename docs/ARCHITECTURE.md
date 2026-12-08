@@ -9,7 +9,7 @@ Ce document décrit l'architecture complète et câblée du dépôt **SmartCampu
 ```mermaid
 flowchart LR
     User["Visiteur / Candidat / Admin"] -->|"HTTP / Next.js :3000"| FE["Frontend Next.js\n(smartcampus-frontend/)"]
-    FE -->|"GET /api/v1/catalogue/programmes\nPOST /api/v1/sessions/visiteur\nPOST /api/v1/conversation/message"| BE["Backend FastAPI\n(backend/app/main.py :8000)"]
+    FE -->|"GET /api/v1/catalogue/programmes\nPOST /api/v1/conversation/message"| BE["Backend FastAPI\n(backend/app/main.py :8000)"]
 
     BE -->|"SQLAlchemy / psycopg"| DB[("PostgreSQL 16\n(port 55432 local / db:5432 Compose)")]
     BE -->|"LLM_PROVIDER=agents\nPOST /agent/chat"| AG["Service Agents IA\n(agents/app.py :8001)"]
@@ -52,7 +52,7 @@ backend/app/
 │       └── etablissements.py    # /api/v1/etablissements
 ├── catalogue_consultation/      # SA-21 : /api/v1/catalogue/programmes (JSON mock ou PostgreSQL)
 ├── conversation_memory/         # SA-26 : /api/v1/memory/sessions/{session_id}
-├── conversation/                # SA-36/37 : /api/v1/conversation/message (mémoire + prompt + LLM)
+├── conversation/                # SA-36/37 : /api/v1/conversation/message (contexte optionnel + prompt + LLM)
 └── llm/
     ├── providers.py             # Interface abstraite LLMProvider
     ├── mock_provider.py         # MockLLMProvider (tests / dev sans LLM)
@@ -69,33 +69,27 @@ backend/app/
 
 ---
 
-## 4. Parcours Conversationnel & Gestion des Sessions (`SA-25` → `SA-26` → `SA-29` → `SA-36`)
+## 4. Parcours Conversationnel & Gestion du Contexte
 
 ```mermaid
 sequenceDiagram
     participant U as Navigateur (ChatWidget)
     participant B as Backend FastAPI
-    participant M as TemporaryMemoryService
     participant A as Service Agents (:8001)
     participant O as Ollama (qwen2.5:1.5b)
 
-    U->>B: POST /api/v1/sessions/visiteur
-    B->>M: create_session(session_id UUID v4, conv_*, expires_at)
-    B-->>U: 201 { session_id, conversation_id }
-
-    U->>B: POST /api/v1/conversation/message { session_id, message }
-    B->>M: get_memory(session_id)
+    U->>B: POST /api/v1/conversation/message { message, history? }
     B->>A: POST /agent/chat { prompt (historique + question) }
     A->>O: POST /api/chat (system prompt IIT/ISB + turns)
     O-->>A: Réponse générée
     A-->>B: { response, model }
-    B->>M: add_message(user) + add_message(assistant)
-    B-->>U: 200 { session_id, response }
+    B-->>U: 200 { session_id: null, response }
 
-    Note over U,B: Lors de l'inscription / connexion (SA-28 + SA-29)
-    U->>B: POST /api/v1/auth/register { ..., session_id }
-    B->>M: attach_account(session_id, user.id)
+    Note over U,B: Sans session_id, history est limité aux 20 derniers messages et n'est pas persisté par le backend.
+    Note over U,B: Visiteur : contexte en mémoire dans l'onglet. Candidat connecté : historique local associé au compte.
 ```
+
+Les routes SA-25/SA-26/SA-29 restent disponibles pour les flux historiques qui utilisent explicitement une session visiteur. Le chat courant n'appelle pas `/api/v1/sessions/visiteur` : l'absence de `session_id` active le traitement sans mémoire backend persistante.
 
 ---
 

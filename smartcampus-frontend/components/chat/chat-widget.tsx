@@ -17,12 +17,12 @@ import { getAssistantService } from "@/lib/services/assistant";
 import { useTranslation } from "@/lib/i18n";
 import type { ChatMessage } from "@/types";
 
-/** Délai avant l'ouverture automatique sur l'accueil (voir DESIGN.md, « Mouvement »). */
-const AUTO_OPEN_DELAY = 600;
+/** Délai avant l'ouverture automatique sur l'accueil. */
+const AUTO_OPEN_DELAY = 250;
 /** Durée de l'indicateur de saisie avant le message d'accueil. */
-const GREETING_DELAY = 800;
+const GREETING_DELAY = 150;
 /** Durée de l'indicateur de saisie avant une réponse simulée. */
-const REPLY_DELAY = 650;
+const REPLY_DELAY = 80;
 
 function prefersReducedMotion(): boolean {
   if (typeof window === "undefined") return false;
@@ -58,7 +58,6 @@ export default function ChatWidget() {
   const toggleRef = useRef<HTMLButtonElement>(null);
   const focusInputRef = useRef(false);
   const widgetConversationId = useRef<string | null>(null);
-  const widgetSessionScope = useRef("widget");
   const autoOpenTimer = useRef<number | null>(null);
 
   const startNewConversation = useCallback(() => {
@@ -68,7 +67,6 @@ export default function ChatWidget() {
     }
     const conversationId = crypto.randomUUID();
     widgetConversationId.current = conversationId;
-    widgetSessionScope.current = `widget-${conversationId}`;
     setMessages([]);
     setReplies({});
     setInput("");
@@ -178,7 +176,13 @@ export default function ChatWidget() {
     const content = raw.trim();
     if (!content || isReplying || isGreeting) return;
     const conversationId = widgetConversationId.current;
-    const sessionScope = widgetSessionScope.current;
+    const history = messages
+      .slice(-20)
+      .flatMap((message) =>
+        message.role === "user" || message.role === "assistant"
+          ? [{ role: message.role, content: message.content }]
+          : [],
+      );
 
     const userMessage: ChatMessage = {
       id: crypto.randomUUID(),
@@ -213,7 +217,7 @@ export default function ChatWidget() {
     }
 
     try {
-      const result = await getAssistantService().replyTo(content, sessionScope);
+      const result = await getAssistantService().replyTo(content, history);
       if (widgetConversationId.current !== conversationId) return;
       const assistantMessage: ChatMessage = {
         id: crypto.randomUUID(),

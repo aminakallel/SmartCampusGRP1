@@ -22,6 +22,7 @@ from app.conversation.router import router as conversation_router
 from app.conversation_memory.router import router as memory_router
 from app.core.config import Settings, get_settings
 from app.core.errors import AppError, validation_message
+from app.documents.router import router as documents_router
 from app.llm.router import router as llm_router
 
 ERROR_CODES = {
@@ -65,8 +66,6 @@ def error_response(
         },
         headers=headers,
     )
-
-
 def create_app(settings: Settings | None = None) -> FastAPI:
     """Build the unified FastAPI application and wire all domain routers."""
     app_settings = settings or get_settings()
@@ -87,6 +86,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     application.include_router(auth_router)
     application.include_router(guest_sessions_router)
     application.include_router(conversation_attachment_router)
+    application.include_router(documents_router, prefix="/api/v1")
 
     # Catalogue public & administration (SA-20, SA-21, SA-22)
     application.include_router(catalogue_router)

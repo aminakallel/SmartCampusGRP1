@@ -25,7 +25,7 @@ from app.services.guest_sessions import InMemoryGuestSessionStore
 
 class FakeClock:
     def __init__(self):
-        self.current = datetime(2026, 11, 24, 12, 0, tzinfo=timezone.utc)
+        self.current = datetime.now(timezone.utc)
 
     def __call__(self):
         return self.current
@@ -68,9 +68,11 @@ def test_guest_conversation_is_attached_to_new_account_without_losing_context(at
     assert stored.expires_at == original.expires_at
 
 
-def test_guest_session_uuid_from_sa25_api_is_accepted_and_conversation_id_preserved():
-    with TestClient(create_app()) as client:
-        guest_session = client.post("/api/v1/sessions/visiteur").json()
+def test_guest_session_uuid_from_sa25_api_is_accepted_and_conversation_id_preserved(
+    integrated_client,
+):
+    client, _application, _session_store, _memory_service = integrated_client
+    guest_session = client.post("/api/v1/sessions/visiteur").json()
 
     session_id = UUID(guest_session["session_id"])
     assert session_id.version == 4
@@ -259,7 +261,10 @@ def test_sa25_sa26_sa29_api_flow_attaches_the_same_history(integrated_client):
     assert attached["conversation_id"] == guest["conversation_id"]
     assert attached["account_id"] == str(account_id)
     assert attached["message_count"] == 2
-    after = client.get(f"/api/v1/memory/sessions/{session_id}").json()
+    after = client.get(
+        f"/api/v1/memory/sessions/{session_id}",
+        headers={"Authorization": f"Bearer {registered['access_token']}"},
+    ).json()
     assert after["messages"] == before["messages"]
     assert after["conversation_id"] == guest["conversation_id"]
     assert after["expires_at"] == guest["expires_at"]
@@ -311,6 +316,37 @@ def test_sa29_api_is_idempotent_and_rejects_account_takeover(integrated_client):
     assert conflict.json()["error"]["code"] == "CONFLICT"
 
 
+def test_attached_history_requires_owning_account_or_admin(integrated_client):
+    client, _application, _session_store, _memory_service = integrated_client
+    guest = client.post("/api/v1/sessions/visiteur").json()
+    session_id = guest["session_id"]
+    client.post(
+        f"/api/v1/memory/sessions/{session_id}/messages",
+        json={"role": "user", "content": "Mon historique privé."},
+    )
+    owner = client.post(
+        "/api/v1/auth/register",
+        json={"email": "history-owner@example.tn", "password": "Password123", "nom": "Owner", "prenom": "Candidate", "session_id": session_id},
+    ).json()
+    owner_headers = {"Authorization": f"Bearer {owner['access_token']}"}
+    assert owner["conversation_rattachee"] is True
+
+    anonymous = client.get(f"/api/v1/memory/sessions/{session_id}")
+    assert anonymous.status_code == 401
+    other = client.post(
+        "/api/v1/auth/register",
+        json={"email": "history-other@example.tn", "password": "Password123", "nom": "Other", "prenom": "Candidate"},
+    ).json()
+    forbidden = client.get(
+        f"/api/v1/memory/sessions/{session_id}",
+        headers={"Authorization": f"Bearer {other['access_token']}"},
+    )
+    assert forbidden.status_code == 403
+    own = client.get(f"/api/v1/memory/sessions/{session_id}", headers=owner_headers)
+    assert own.status_code == 200
+    assert own.json()["messages"][0]["content"] == "Mon historique privé."
+
+
 def test_login_can_attach_an_existing_visitor_session(integrated_client):
     client, _application, session_store, memory_service = integrated_client
     registered = client.post(
@@ -348,10 +384,8 @@ def test_login_can_attach_an_existing_visitor_session(integrated_client):
     assert attached_memory.messages[0].content == "Je reviens après connexion."
 
 
-def test_sa29_endpoint_requires_valid_sa28_authentication(monkeypatch):
-    monkeypatch.setenv("AUTH_USE_IN_MEMORY", "true")
-    monkeypatch.setenv("JWT_SECRET", "test-only-secret-with-at-least-32-bytes")
-    client = TestClient(create_app())
+def test_sa29_endpoint_requires_valid_sa28_authentication(integrated_client):
+    client, _application, _session_store, _memory_service = integrated_client
     session_id = client.post("/api/v1/sessions/visiteur").json()["session_id"]
 
     response = client.post("/api/v1/chat/rattacher", headers={"X-Session-ID": session_id})

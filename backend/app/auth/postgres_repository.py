@@ -22,8 +22,10 @@ class PostgresUserRepository:
     """Persists accounts in the SA-13 PostgreSQL `public.utilisateur` table."""
 
     def __init__(self, database_url: str):
+        if database_url.startswith("postgresql+psycopg://"):
+            database_url = database_url.replace("postgresql+psycopg://", "postgresql://", 1)
         if not database_url.startswith(("postgresql://", "postgres://")):
-            raise ValueError("DATABASE_URL must use PostgreSQL")
+            raise ValueError("DATABASE_URL must use PostgreSQL with the psycopg driver")
         self.database_url = database_url
 
     @contextmanager

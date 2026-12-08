@@ -2,6 +2,7 @@
 
 from datetime import datetime, timedelta
 from os import environ
+from functools import lru_cache
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Response, status
@@ -13,6 +14,11 @@ from app.services.guest_sessions import (
     InMemoryGuestSessionStore,
     GuestSession,
 )
+from app.services.postgres_guest_conversations import (
+    PostgresGuestConversationPersistence,
+    PostgresGuestSessionStore,
+)
+from app.db.database import engine
 
 
 def _build_default_store() -> InMemoryGuestSessionStore:
@@ -28,7 +34,6 @@ def _build_default_store() -> InMemoryGuestSessionStore:
     return InMemoryGuestSessionStore(ttl=timedelta(seconds=ttl_seconds))
 
 
-_store = _build_default_store()
 router = APIRouter(prefix="/api/v1/sessions/visiteur", tags=["sessions visiteur"])
 
 
@@ -39,9 +44,27 @@ class GuestSessionResponse(BaseModel):
     expires_at: datetime
 
 
-def get_guest_session_store() -> InMemoryGuestSessionStore:
-    """Dependency seam for replacing the process-local store in tests/runtime."""
-    return _store
+@lru_cache
+def get_guest_session_store():
+    """Use PostgreSQL by default; keep process-local storage as an explicit mock mode."""
+    if environ.get("SESSION_STORAGE_USE_IN_MEMORY", "").lower() == "true":
+        return _build_default_store()
+    return PostgresGuestSessionStore(
+        PostgresGuestConversationPersistence(engine, ttl=_session_ttl())
+    )
+
+
+def _session_ttl() -> timedelta:
+    raw_ttl = environ.get("GUEST_SESSION_TTL_SECONDS")
+    if raw_ttl is None:
+        return timedelta(hours=24)
+    try:
+        ttl_seconds = int(raw_ttl)
+    except ValueError as exc:
+        raise RuntimeError("GUEST_SESSION_TTL_SECONDS must be an integer") from exc
+    if ttl_seconds <= 0:
+        raise RuntimeError("GUEST_SESSION_TTL_SECONDS must be positive")
+    return timedelta(seconds=ttl_seconds)
 
 
 def _response(session: GuestSession) -> GuestSessionResponse:

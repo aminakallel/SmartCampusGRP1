@@ -19,6 +19,7 @@ import type {
   ConversationMessage,
 } from "@/lib/conversations/types";
 import { getAssistantService } from "@/lib/services/assistant";
+import type { ConversationHistoryMessage } from "@/lib/services/chat";
 import {
   getAccessToken,
   useSession,
@@ -44,6 +45,7 @@ interface ConversationContextValue {
 interface PendingReply {
   conversationId: string;
   content: string;
+  history: ConversationHistoryMessage[];
 }
 
 const ConversationContext = createContext<ConversationContextValue | null>(null);
@@ -246,7 +248,10 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
     setSendError(null);
 
     try {
-      const response = await getAssistantService().replyTo(pending.content);
+      const response = await getAssistantService().replyTo(
+        pending.content,
+        pending.history,
+      );
       const message = createMessage(
         "assistant",
         response.content,
@@ -297,6 +302,17 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
       const now = new Date().toISOString();
       const conversationId =
         scopedActiveConversationId ?? crypto.randomUUID();
+      const history: ConversationHistoryMessage[] = (
+        scopedConversations.find(
+          (conversation) => conversation.id === conversationId,
+        )?.messages ?? []
+      )
+        .slice(-20)
+        .flatMap((message) =>
+          message.role === "user" || message.role === "assistant"
+            ? [{ role: message.role, content: message.content }]
+            : [],
+        );
       const userMessage = createMessage("user", content);
       setStateScope(sessionScope);
       setConversations((current) => {
@@ -328,11 +344,12 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
         ]);
       });
       setActiveConversationId(conversationId);
-      return requestReply({ conversationId, content });
+      return requestReply({ conversationId, content, history });
     },
     [
       isHydrated,
       requestReply,
+      scopedConversations,
       scopedActiveConversationId,
       sessionScope,
       stateScope,

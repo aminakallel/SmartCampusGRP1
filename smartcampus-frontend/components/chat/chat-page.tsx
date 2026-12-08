@@ -14,8 +14,8 @@ import { ROUTES } from "@/lib/routes";
 const suggestedQuestions = [
   "Quelles formations propose l’IIT ?",
   "Quelles formations propose l’ISB ?",
-  "Quelles sont les conditions d’admission ?",
-  "Quels débouchés après une formation en informatique ?",
+  "Quels sont les tarifs des formations ?",
+  "Comment faire ma préinscription ?",
 ];
 
 export default function ChatPage() {
@@ -184,10 +184,13 @@ export default function ChatPage() {
                 <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-isb/10 text-isb">
                   <Icon name="sparkles" size={17} />
                 </span>
-                <span className="flex gap-1">
-                  <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-muted [animation-delay:0ms] motion-reduce:animate-none" />
-                  <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-muted [animation-delay:150ms] motion-reduce:animate-none" />
-                  <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-muted [animation-delay:300ms] motion-reduce:animate-none" />
+                <span className="flex items-center gap-2">
+                  <span className="flex gap-1">
+                    <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-muted [animation-delay:0ms] motion-reduce:animate-none" />
+                    <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-muted [animation-delay:150ms] motion-reduce:animate-none" />
+                    <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-muted [animation-delay:300ms] motion-reduce:animate-none" />
+                  </span>
+                  <span className="text-xs">L’assistant rédige sa réponse…</span>
                 </span>
               </div>
             ) : null}

@@ -98,6 +98,16 @@ def get_current_user(
     return user
 
 
+def get_optional_current_user(
+    credentials: HTTPAuthorizationCredentials | None = Depends(_bearer),
+    repository: UserRepository = Depends(get_user_repository),
+) -> UserAccount | None:
+    """Resolve an optional bearer identity without requiring login for guest chats."""
+    if credentials is None:
+        return None
+    return get_current_user(credentials, repository)
+
+
 def require_roles(*allowed_roles: UserRole | str):
     allowed = {UserRole(role) for role in allowed_roles}
 

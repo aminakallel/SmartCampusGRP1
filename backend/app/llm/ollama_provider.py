@@ -1,4 +1,4 @@
-"""Fournisseur LLM direct vers Ollama (SA-33 : qwen2.5:1.5b)."""
+"""Fournisseur LLM direct vers Ollama (SA-33)."""
 
 from __future__ import annotations
 
@@ -36,7 +36,8 @@ class OllamaLLMProvider(LLMProvider):
         model: str = "qwen2.5:1.5b",
         temperature: float = 0.2,
         top_p: float = 0.9,
-        max_tokens: int = 350,
+        max_tokens: int = 220,
+        num_ctx: int = 2048,
         timeout_seconds: float = 90.0,
         transport: httpx.AsyncBaseTransport | None = None,
     ):
@@ -45,8 +46,26 @@ class OllamaLLMProvider(LLMProvider):
         self.temperature = temperature
         self.top_p = top_p
         self.max_tokens = max_tokens
+        self.num_ctx = num_ctx
         self.timeout_seconds = timeout_seconds
         self.transport = transport
+        self._client: httpx.AsyncClient | None = None
+
+    def _get_client(self) -> tuple[httpx.AsyncClient, bool]:
+        if self.transport is not None:
+            return (
+                httpx.AsyncClient(
+                    timeout=self.timeout_seconds,
+                    transport=self.transport,
+                ),
+                True,
+            )
+        if self._client is None or self._client.is_closed:
+            self._client = httpx.AsyncClient(
+                timeout=self.timeout_seconds,
+                limits=httpx.Limits(max_keepalive_connections=4, max_connections=10),
+            )
+        return self._client, False
 
     async def generate(self, prompt: str) -> str:
         payload = {
@@ -56,19 +75,21 @@ class OllamaLLMProvider(LLMProvider):
                 {"role": "user", "content": prompt},
             ],
             "stream": False,
-            "keep_alive": "10m",
+            "keep_alive": "30m",
             "options": {
                 "temperature": self.temperature,
                 "top_p": self.top_p,
                 "num_predict": self.max_tokens,
+                "num_ctx": self.num_ctx,
             },
         }
-        async with httpx.AsyncClient(
-            timeout=self.timeout_seconds,
-            transport=self.transport,
-        ) as client:
+        client, should_close = self._get_client()
+        try:
             response = await client.post(self.url, json=payload)
             response.raise_for_status()
+        finally:
+            if should_close:
+                await client.aclose()
 
         data = response.json()
         message = data.get("message")

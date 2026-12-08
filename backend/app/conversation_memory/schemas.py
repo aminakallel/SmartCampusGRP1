@@ -1,6 +1,6 @@
 from datetime import datetime, timezone
 from typing import Literal
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from pydantic import BaseModel, ConfigDict, Field, UUID4, model_validator
 
@@ -10,6 +10,7 @@ class MessageSchema(BaseModel):
 
     model_config = ConfigDict(str_strip_whitespace=True)
 
+    id: UUID = Field(default_factory=uuid4)
     role: Literal["system", "user", "assistant"]
     content: str = Field(min_length=1)
     timestamp: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
