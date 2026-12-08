@@ -214,7 +214,7 @@ erDiagram
 
 ## 4. Script SQL PostgreSQL de Référence (`backend/migrations/0006_sa14_gestion.sql`)
 
-*Prérequis : exécuter après `0001_users_profiles.sql` (`utilisateur`) et `0002_sa12_catalogue.sql` (`formations_parcours`). Le script autonome, idempotent et corrigé suite à l'audit `QA_SA14_AMINA.md` est livré dans [`backend/migrations/0006_sa14_gestion.sql`](../backend/migrations/0006_sa14_gestion.sql).*
+*Prérequis : exécuter après `0001_users_profiles.sql` (`utilisateur`) et `0002_sa12_catalogue.sql` (`formations_parcours`). Le script autonome, idempotent et corrigé suite à l'audit [`qa/QA_SA14_AMINA.md`](qa/QA_SA14_AMINA.md) est livré dans [`backend/migrations/0006_sa14_gestion.sql`](../backend/migrations/0006_sa14_gestion.sql).*
 
 ```sql
 -- ============================================================================

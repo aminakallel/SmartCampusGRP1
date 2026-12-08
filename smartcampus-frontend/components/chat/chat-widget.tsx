@@ -13,6 +13,7 @@ import {
 } from "@/lib/assistant";
 import { cn } from "@/lib/cn";
 import { apiConfig } from "@/lib/config";
+import { getAssistantService } from "@/lib/services/assistant";
 import { useTranslation } from "@/lib/i18n";
 import type { ChatMessage } from "@/types";
 
@@ -144,7 +145,7 @@ export default function ChatWidget() {
     }
   }
 
-  function sendMessage(raw: string) {
+  async function sendMessage(raw: string) {
     const content = raw.trim();
     if (!content || isReplying || isGreeting) return;
 
@@ -160,21 +161,45 @@ export default function ChatWidget() {
     setShowSuggestions(false);
     setIsReplying(true);
 
-    window.setTimeout(() => {
-      const reply = buildMockReply(content);
+    if (apiConfig.useMock) {
+      window.setTimeout(() => {
+        const reply = buildMockReply(content);
+        const assistantMessage: ChatMessage = {
+          id: crypto.randomUUID(),
+          role: "assistant",
+          content: introFor(reply.intent),
+          createdAt: new Date().toISOString(),
+        };
+        setMessages((current) => [...current, assistantMessage]);
+        if (reply.programmes.length > 0) {
+          setReplies((current) => ({ ...current, [assistantMessage.id]: reply }));
+        }
+        if (reply.intent === "none") setShowSuggestions(true);
+        setIsReplying(false);
+      }, REPLY_DELAY);
+      return;
+    }
+
+    try {
+      const result = await getAssistantService().replyTo(content, "widget");
       const assistantMessage: ChatMessage = {
         id: crypto.randomUUID(),
         role: "assistant",
-        content: introFor(reply.intent),
+        content: result.content,
         createdAt: new Date().toISOString(),
       };
       setMessages((current) => [...current, assistantMessage]);
-      if (reply.programmes.length > 0) {
-        setReplies((current) => ({ ...current, [assistantMessage.id]: reply }));
-      }
-      if (reply.intent === "none") setShowSuggestions(true);
+    } catch {
+      const errorMessage: ChatMessage = {
+        id: crypto.randomUUID(),
+        role: "assistant",
+        content: t("chat.error"),
+        createdAt: new Date().toISOString(),
+      };
+      setMessages((current) => [...current, errorMessage]);
+    } finally {
       setIsReplying(false);
-    }, REPLY_DELAY);
+    }
   }
 
   return (

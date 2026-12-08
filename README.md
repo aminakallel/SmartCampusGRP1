@@ -8,7 +8,7 @@ Plateforme agentique d'orientation universitaire pour l'**IIT** (Institut Intern
 
 ```text
 SmartCampusGRP1/
-├── frontend/                  # Interface Next.js 16 (chat visiteur, catalogue, espace admin) + Dockerfile
+├── smartcampus-frontend/      # Interface Next.js 16 (chat, catalogue, admissions) + Dockerfile
 ├── backend/                   # API FastAPI unifiée (auth JWT, sessions, catalogue, mémoire, LLM) + migrations SQL
 ├── agents/                    # Microservice Agents IA (:8001) + client Ollama (qwen2.5:1.5b) + benchmarks SA-32/33
 ├── docs/                      # Index documentaire, architecture, SA-3, SA-5, SA-13, SA-14, SA-33, SA-38 + images/
@@ -48,7 +48,7 @@ Services démarrés : `db` (PostgreSQL 16), `agents` (`:8001`), `backend` (`:800
    ```
 4. **Frontend Next.js (`3000`) :**
    ```cmd
-   cd frontend
+   cd smartcampus-frontend
    npm run dev
    ```
 
@@ -63,7 +63,7 @@ Services démarrés : `db` (PostgreSQL 16), `agents` (`:8001`), `backend` (`:800
   ```
 * **Typecheck Frontend :**
   ```cmd
-  cd frontend
+  cd smartcampus-frontend
   npx tsc --noEmit
   ```
 * **Régénération des graphiques SA-33 :**

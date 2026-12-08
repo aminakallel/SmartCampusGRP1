@@ -6,6 +6,7 @@ import { useConversations } from "@/components/providers/conversation-provider";
 import { Badge } from "@/components/ui/badge";
 import Button from "@/components/ui/button";
 import { Icon } from "@/components/ui/icons";
+import { apiConfig } from "@/lib/config";
 import { useTranslation } from "@/lib/i18n";
 
 const suggestedQuestions = [
@@ -67,7 +68,9 @@ export default function ChatPage() {
             Orientation et formations IIT · ISB
           </p>
         </div>
-        <Badge tone="neutral">Données de démonstration</Badge>
+        <Badge tone={apiConfig.useMock ? "neutral" : "success"}>
+          {apiConfig.useMock ? "Données de démonstration" : "Connecté · API & LLM"}
+        </Badge>
       </header>
 
       <div
@@ -103,9 +106,9 @@ export default function ChatPage() {
               Bonjour, comment pouvons-nous vous orienter ?
             </h2>
             <p className="mt-3 max-w-xl leading-7 text-muted">
-              Posez une question sur les formations de l’IIT ou de l’ISB.
-              L’assistant s’appuie sur des données locales de démonstration,
-              sans connexion au Backend.
+              {apiConfig.useMock
+                ? "Posez une question sur les formations de l’IIT ou de l’ISB. L’assistant s’appuie sur des données locales de démonstration, sans connexion au Backend."
+                : "Posez votre question en français, tunisien ou Arabizi sur les parcours de l’IIT et de l’ISB."}
             </p>
             <div className="mt-7 grid gap-3 sm:grid-cols-2">
               {suggestedQuestions.map((question) => (

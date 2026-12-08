@@ -8,7 +8,7 @@ Ce document décrit l'architecture complète et câblée du dépôt **SmartCampu
 
 ```mermaid
 flowchart LR
-    User["Visiteur / Candidat / Admin"] -->|"HTTP / Next.js :3000"| FE["Frontend Next.js\n(frontend/)"]
+    User["Visiteur / Candidat / Admin"] -->|"HTTP / Next.js :3000"| FE["Frontend Next.js\n(smartcampus-frontend/)"]
     FE -->|"GET /api/v1/catalogue/programmes\nPOST /api/v1/sessions/visiteur\nPOST /api/v1/conversation/message"| BE["Backend FastAPI\n(backend/app/main.py :8000)"]
 
     BE -->|"SQLAlchemy / psycopg"| DB[("PostgreSQL 16\n(port 55432 local / db:5432 Compose)")]
@@ -23,7 +23,7 @@ flowchart LR
 
 | Couche | Emplacement | Rôle & Responsabilités |
 | :--- | :--- | :--- |
-| **Frontend** | [`frontend/`](../frontend/) | Interface Next.js 16 (accueil, chat orienté IIT/ISB, espace admissions). Bascule proprement entre le mode mock (`NEXT_PUBLIC_USE_MOCK_API`) et l'API FastAPI réelle (`NEXT_PUBLIC_API_BASE_URL`). |
+| **Frontend** | [`smartcampus-frontend/`](../smartcampus-frontend/) | Interface Next.js 16 (accueil, `/chat`, catalogue IIT/ISB, espace admissions). Bascule proprement entre le mode mock (`NEXT_PUBLIC_USE_MOCK_API`) et l'API FastAPI réelle (`NEXT_PUBLIC_API_BASE_URL`). |
 | **Backend API** | [`backend/app/`](../backend/app/) | Point d'entrée unifié [`main.py`](../backend/app/main.py) : santé, authentification JWT (`SA-28`), sessions visiteur (`SA-25`), rattachement (`SA-29`), mémoire temporaire (`SA-26`), catalogue public/admin (`SA-20`, `SA-21`, `SA-22`), orchestration conversationnelle et abstraction LLM (`SA-36`). |
 | **Service Agents IA** | [`agents/`](../agents/) | Microservice FastAPI ([`app.py`](../agents/app.py)), orchestration des prompts ([`prompts.py`](../agents/prompts.py), [`service.py`](../agents/service.py)), client Ollama sync/async ([`client.py`](../agents/client.py)), configuration ([`llm_config.py`](../agents/llm_config.py)) et suite de benchmark SA-32/SA-33 ([`evaluation/`](../agents/evaluation/)). |
 | **Base de données** | [`backend/migrations/`](../backend/migrations/) | Schémas SQL PostgreSQL (`utilisateur`, `etablissements`, `formations_parcours`, `criteres_admission`, `tarifs`) et scripts de seed idempotents (`backend/scripts/`). |
@@ -105,4 +105,4 @@ sequenceDiagram
 2. **Enveloppe d'erreur uniforme (`SA-5`) & Traçabilité :** Toutes les erreurs (`AppError`, `HTTPException`, `RequestValidationError`, `500`) suivent le format `{"error": {"code", "message", "details"}}` sans fuite de secrets ni de mots de passe ; chaque réponse porte les en-têtes `X-Request-ID` et `X-Process-Time-Ms`.
 3. **Verrouillage RBAC en production :** Le header temporaire `X-Role` (`SA-20`) est automatiquement rejeté (`403 FORBIDDEN`) lorsque `ENVIRONMENT=production`, imposant l'authentification JWT (`SA-28`).
 4. **Human-in-the-loop :** Aucune route LLM ou Agent ne valide d'admission officielle ni n'envoie de créneau sans validation administrateur (`SA-5`, `SA-14`).
-5. **Conteneurs durcis :** `backend/Dockerfile`, `agents/Dockerfile` et `frontend/Dockerfile` s'exécutent tous sous des utilisateurs non privilégiés (`app` / `nextjs`) et sont orchestrés par le [`docker-compose.yml`](../docker-compose.yml) racine.
+5. **Conteneurs durcis :** `backend/Dockerfile`, `agents/Dockerfile` et `smartcampus-frontend/Dockerfile` s'exécutent tous sous des utilisateurs non privilégiés (`app` / `nextjs`) et sont orchestrés par le [`docker-compose.yml`](../docker-compose.yml) racine.
