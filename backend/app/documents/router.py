@@ -1,3 +1,4 @@
+import logging
 from typing import Annotated
 from uuid import UUID
 
@@ -7,20 +8,36 @@ from sqlalchemy.orm import Session
 
 from app.auth.dependencies import get_optional_current_user, require_admin
 from app.auth.models import UserAccount
-from app.db.database import get_db
+from app.db.database import SessionLocal, get_db
 from app.documents.schemas import DocumentMetadataUpdate, DocumentOut
+from app.documents.e5_provider import E5EmbeddingProvider
+from app.documents.processing_service import DocumentProcessingService
 from app.documents.service import DocumentNotFound, DocumentService, InvalidDocument
 from app.documents.storage import LocalDocumentStorage
 
 
 router = APIRouter(prefix="/documents", tags=["documents officiels"])
+logger = logging.getLogger(__name__)
+_embedding_provider = E5EmbeddingProvider()
 
 
 def get_document_service(db: Session = Depends(get_db)) -> DocumentService:
     return DocumentService(db, LocalDocumentStorage())
 
 
+def get_document_processing_service() -> DocumentProcessingService:
+    return DocumentProcessingService(
+        session_factory=SessionLocal,
+        embedding_provider=_embedding_provider,
+        storage=LocalDocumentStorage(),
+    )
+
+
 ServiceDependency = Annotated[DocumentService, Depends(get_document_service)]
+ProcessingDependency = Annotated[
+    DocumentProcessingService,
+    Depends(get_document_processing_service),
+]
 AdminDependency = Annotated[UserAccount, Depends(require_admin)]
 
 
@@ -28,6 +45,7 @@ AdminDependency = Annotated[UserAccount, Depends(require_admin)]
              summary="Téléverser un document officiel (administrateur)")
 async def upload_document(
     service: ServiceDependency,
+    processing_service: ProcessingDependency,
     admin: AdminDependency,
     fichier: UploadFile = File(..., description="Fichier PDF, 20 Mio maximum"),
     titre: str = Form(..., min_length=1, max_length=200),
@@ -38,12 +56,31 @@ async def upload_document(
     if not titre.strip() or not categorie.strip():
         raise HTTPException(status_code=422, detail="Le titre et la catégorie sont obligatoires.")
     try:
-        return service.upload(
+        document = service.upload(
             titre=titre.strip(), categorie=categorie.strip(), filename=fichier.filename or "",
             data=data, creator=admin, description=description,
         )
     except InvalidDocument as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+    try:
+        outcome = processing_service.process_document(
+            document.id,
+            document.version,
+            document.empreinte_sha256,
+        )
+        if outcome.status == "failed":
+            logger.error(
+                "Document processing failed after upload commit for document %s version %s "
+                "(code=%s).",
+                document.id,
+                document.version,
+                outcome.error_code,
+            )
+    except Exception:
+        # The document and blob are already committed; processing state is
+        # handled independently and must not turn a successful upload into a 500.
+        logger.error("Document processing failed after upload commit.")
+    return document
 
 
 @router.put("/{document_id}/file", response_model=DocumentOut,
@@ -51,16 +88,39 @@ async def upload_document(
 async def replace_document_file(
     document_id: UUID,
     service: ServiceDependency,
+    processing_service: ProcessingDependency,
     _admin: AdminDependency,
     fichier: UploadFile = File(..., description="Nouvelle version PDF, 20 Mio maximum"),
 ) -> DocumentOut:
     data = await fichier.read(20 * 1024 * 1024 + 1)
     try:
-        return service.replace_file(document_id, filename=fichier.filename or "", data=data)
+        document = service.replace_file(document_id, filename=fichier.filename or "", data=data)
     except DocumentNotFound as exc:
         raise HTTPException(status_code=404, detail="Document introuvable.") from exc
     except InvalidDocument as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+    if service.last_file_replacement_changed:
+        try:
+            outcome = processing_service.process_document(
+                document.id,
+                document.version,
+                document.empreinte_sha256,
+            )
+            if outcome.status == "failed":
+                logger.error(
+                    "Document processing failed after replacement commit for document %s "
+                    "version %s (code=%s).",
+                    document.id,
+                    document.version,
+                    outcome.error_code,
+                )
+        except Exception:
+            logger.exception(
+                "Document processing raised after replacement commit for document %s version %s.",
+                document.id,
+                document.version,
+            )
+    return document
 
 
 @router.get("", response_model=list[DocumentOut], summary="Lister les documents publiés")

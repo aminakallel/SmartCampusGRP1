@@ -1,24 +1,32 @@
 """Persistence integration test; requires TEST_DATABASE_URL and SA-17 migration."""
 
 import os
-from uuid import uuid4
 
 import pytest
+
+from tests.postgres_target import validate_test_database_url
+
+_RAW_TEST_DATABASE_URL = os.environ.get("TEST_DATABASE_URL", "").strip()
+TEST_DATABASE_URL = (
+    validate_test_database_url(_RAW_TEST_DATABASE_URL)
+    if _RAW_TEST_DATABASE_URL
+    else None
+)
+pytestmark = pytest.mark.skipif(
+    TEST_DATABASE_URL is None,
+    reason="Set TEST_DATABASE_URL to the isolated 127.0.0.1:55433/smartcampus_test database",
+)
+
+from uuid import uuid4
+
 from fastapi.testclient import TestClient
 
 from app.auth.dependencies import get_user_repository
 from app.auth.postgres_repository import PostgresUserRepository
 from app.main import create_app
 
-
-TEST_DATABASE_URL = os.environ.get("TEST_DATABASE_URL", "").strip()
-pytestmark = pytest.mark.skipif(
-    not TEST_DATABASE_URL,
-    reason="Set TEST_DATABASE_URL to a disposable PostgreSQL database with SA-17 migration applied",
-)
-
-
 def test_registration_survives_new_repository_and_authenticates_against_sql(monkeypatch):
+    assert TEST_DATABASE_URL is not None
     monkeypatch.setenv("DATABASE_URL", TEST_DATABASE_URL)
     monkeypatch.setenv("AUTH_USE_IN_MEMORY", "false")
     monkeypatch.setenv("JWT_SECRET", "test-only-secret-with-at-least-32-bytes")

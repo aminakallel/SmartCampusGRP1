@@ -3,9 +3,24 @@
 from __future__ import annotations
 
 import os
-from uuid import UUID
 
 import pytest
+
+from tests.postgres_target import validate_test_database_url
+
+_RAW_DATABASE_URL = os.getenv("TEST_SA29_DATABASE_URL", "").strip()
+DATABASE_URL = (
+    validate_test_database_url(_RAW_DATABASE_URL)
+    if _RAW_DATABASE_URL
+    else None
+)
+pytestmark = pytest.mark.skipif(
+    DATABASE_URL is None,
+    reason="Set TEST_SA29_DATABASE_URL to the isolated 127.0.0.1:55433/smartcampus_test database",
+)
+
+from uuid import UUID
+
 from sqlalchemy import create_engine, text
 
 from app.conversation_memory.service import TemporaryMemoryService
@@ -20,14 +35,6 @@ from app.services.postgres_guest_conversations import (
 )
 from scripts.migrate import apply_migrations
 
-
-DATABASE_URL = os.getenv("TEST_SA29_DATABASE_URL", "").strip()
-pytestmark = pytest.mark.skipif(
-    not DATABASE_URL,
-    reason="Set TEST_SA29_DATABASE_URL to a disposable PostgreSQL 16 + pgvector database",
-)
-
-
 def _create_user(engine, suffix: str) -> UUID:
     with engine.begin() as connection:
         return connection.execute(text("""
@@ -40,7 +47,8 @@ def _create_user(engine, suffix: str) -> UUID:
 
 def test_postgres_sa29_survives_new_repository_and_prevents_takeover():
     """Persist a visitor flow, attach it, and verify from fresh adapters."""
-    apply_migrations(DATABASE_URL)
+    assert DATABASE_URL is not None
+    apply_migrations(database_url=DATABASE_URL)
     engine = create_engine(DATABASE_URL, pool_pre_ping=True)
     session_id = None
     user_ids: list[UUID] = []

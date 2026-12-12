@@ -11,10 +11,26 @@ from app.auth.dependencies import get_current_user, get_optional_current_user
 from app.auth.models import UserAccount, UserRole
 from app.db.database import Base
 from app.documents.models import OfficialDocument  # registers the table on Base
-from app.documents.router import get_document_service
-from app.documents.service import DocumentService
+from app.documents.router import get_document_processing_service, get_document_service
+from app.documents.service import DocumentNotFound, DocumentService
 from app.documents.storage import LocalDocumentStorage
 from app.main import app
+
+
+class _CommittedUploadProcessor:
+    def __init__(self, document_service):
+        self.document_service = document_service
+        self.calls = []
+        self.fail_after_commit = False
+
+    def process_document(self, document_id, document_version, source_sha256):
+        document = self.document_service.get(UUID(str(document_id)))
+        assert document.version == document_version
+        assert document.empreinte_sha256 == source_sha256
+        assert self.document_service.read_file(document)
+        self.calls.append((document_id, document_version, source_sha256))
+        if self.fail_after_commit:
+            raise RuntimeError("processing test failure")
 
 
 @pytest.fixture
@@ -29,7 +45,10 @@ def document_api(tmp_path):
     admin = _user(UserRole.ADMIN)
     candidate = _user(UserRole.CANDIDAT)
     service = DocumentService(session, LocalDocumentStorage(tmp_path / "docs"))
+    processor = _CommittedUploadProcessor(service)
+    service.processing_service = processor
     app.dependency_overrides[get_document_service] = lambda: service
+    app.dependency_overrides[get_document_processing_service] = lambda: processor
     app.dependency_overrides[get_current_user] = lambda: admin
     app.dependency_overrides[get_optional_current_user] = lambda: admin
     with TestClient(app) as client:
@@ -100,6 +119,8 @@ def test_replacing_file_creates_new_private_draft_version(document_api):
         files={"fichier": ("reglement.pdf", first_pdf, "application/pdf")},
     ).json()
     document_id = created["id"]
+    processor = _service.processing_service
+    assert len(processor.calls) == 1
     published = client.post(f"/api/v1/documents/{document_id}/publish")
     assert published.status_code == 200
 
@@ -110,6 +131,10 @@ def test_replacing_file_creates_new_private_draft_version(document_api):
 
     assert response.status_code == 200
     updated = response.json()
+    assert len(processor.calls) == 2
+    assert processor.calls[-1] == (
+        UUID(document_id), updated["version"], updated["empreinte_sha256"]
+    )
     assert updated["version"] == 2
     assert updated["nom_fichier"] == "reglement-v2.pdf"
     assert updated["empreinte_sha256"] != created["empreinte_sha256"]
@@ -123,7 +148,53 @@ def test_replacing_file_creates_new_private_draft_version(document_api):
     current = _service.get(UUID(document_id))
     assert _service.read_file(current) == second_pdf
     assert client.delete(f"/api/v1/documents/{document_id}").status_code == 204
+    assert client.delete(f"/api/v1/documents/{document_id}").status_code == 404
     assert client.get(f"/api/v1/documents/{document_id}/file").status_code == 404
+
+
+def test_replacing_file_with_identical_content_keeps_current_version(document_api):
+    client, service, _admin, _candidate = document_api
+    pdf = b"%PDF-1.7\nunchanged document content\n%%EOF"
+    created = client.post(
+        "/api/v1/documents",
+        data={"titre": "Guide", "categorie": "Admission"},
+        files={"fichier": ("guide.pdf", pdf, "application/pdf")},
+    )
+    assert created.status_code == 201
+    document_id = created.json()["id"]
+    processor = service.processing_service
+    assert len(processor.calls) == 1
+
+    published = client.post(f"/api/v1/documents/{document_id}/publish")
+    assert published.status_code == 200
+    published_at = published.json()["publie_le"]
+    before = service.get(UUID(document_id))
+    before_version = before.version
+    before_status = before.statut
+    before_fingerprint = before.empreinte_sha256
+    before_storage_key = before.cle_stockage
+    before_published_at = before.publie_le
+    before_file = service.read_file(before)
+    before_blobs = set(service.storage.root.glob("*.pdf"))
+
+    response = client.put(
+        f"/api/v1/documents/{document_id}/file",
+        files={"fichier": ("guide.pdf", pdf, "application/pdf")},
+    )
+
+    assert response.status_code == 200
+    assert len(processor.calls) == 1
+    result = response.json()
+    assert result["version"] == before_version
+    assert result["statut"] == before_status
+    assert result["empreinte_sha256"] == before_fingerprint
+    assert result["publie_le"] == published_at
+    assert before_published_at is not None
+
+    after = service.get(UUID(document_id))
+    assert after.cle_stockage == before_storage_key
+    assert service.read_file(after) == before_file == pdf
+    assert set(service.storage.root.glob("*.pdf")) == before_blobs
 
 
 def test_upload_rejects_non_pdf_and_unknown_document(document_api):
@@ -134,6 +205,67 @@ def test_upload_rejects_non_pdf_and_unknown_document(document_api):
     )
     assert response.status_code == 400
     assert client.post(f"/api/v1/documents/{uuid4()}/publish").status_code == 404
+
+
+def test_upload_starts_processing_only_after_document_and_blob_are_committed(document_api):
+    client, service, _admin, _candidate = document_api
+    pdf = b"%PDF-1.7\ncommitted before processing\n%%EOF"
+
+    response = client.post(
+        "/api/v1/documents",
+        data={"titre": "Guide", "categorie": "Admission"},
+        files={"fichier": ("guide.pdf", pdf, "application/pdf")},
+    )
+
+    assert response.status_code == 201
+    document_id = UUID(response.json()["id"])
+    document = service.get(document_id)
+    assert service.read_file(document) == pdf
+    assert service.processing_service.calls == [
+        (document_id, document.version, document.empreinte_sha256)
+    ]
+
+
+def test_processing_failure_does_not_undo_committed_upload(document_api):
+    client, service, _admin, _candidate = document_api
+    service.processing_service.fail_after_commit = True
+    pdf = b"%PDF-1.7\nprocessing failure leaves document\n%%EOF"
+
+    response = client.post(
+        "/api/v1/documents",
+        data={"titre": "Guide", "categorie": "Admission"},
+        files={"fichier": ("guide.pdf", pdf, "application/pdf")},
+    )
+
+    assert response.status_code == 201
+    document = service.get(UUID(response.json()["id"]))
+    assert service.read_file(document) == pdf
+    assert document.statut == "BROUILLON"
+
+
+def test_delete_blob_failure_is_logged_after_database_commit(document_api, monkeypatch, caplog):
+    client, service, _admin, _candidate = document_api
+    pdf = b"%PDF-1.7\nblob cleanup failure\n%%EOF"
+    created = client.post(
+        "/api/v1/documents",
+        data={"titre": "Guide", "categorie": "Admission"},
+        files={"fichier": ("guide.pdf", pdf, "application/pdf")},
+    )
+    document_id = UUID(created.json()["id"])
+    document = service.get(document_id)
+    key = UUID(document.cle_stockage)
+
+    def fail_delete(_key):
+        raise OSError("disk unavailable")
+
+    monkeypatch.setattr(service.storage, "delete", fail_delete)
+    response = client.delete(f"/api/v1/documents/{document_id}")
+
+    assert response.status_code == 204
+    with pytest.raises(DocumentNotFound):
+        service.get(document_id)
+    assert str(key) in caplog.text
+    assert "blob cleanup failed" in caplog.text
 
 
 def test_only_admin_can_manage_documents(document_api):

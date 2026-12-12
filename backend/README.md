@@ -113,3 +113,25 @@ L'API `/api/v1/documents` permet de téléverser des PDF (20 Mio maximum), consu
 Appliquer `migrations/0006_documents_officiels.sql` après `0001_users_profiles.sql`. Les métadonnées sont enregistrées dans `public.documents_officiels`; les fichiers sont conservés hors du répertoire web dans `DOCUMENT_STORAGE_DIR` (par défaut `storage/documents` depuis le répertoire backend).
 
 SA-42 ajoute le numéro de version (`0007_sa42_documents_versions.sql`). `PUT /api/v1/documents/{id}/file` enregistre une nouvelle révision PDF dans le stockage privé, recalcule son empreinte SHA-256 et sa taille, puis incrémente la version. Une nouvelle révision repasse en brouillon et doit être republiée explicitement.
+
+## SA-46 — Index vectoriel documentaire
+
+La migration additive `migrations/0008_sa46_vector_chunks.sql` active pgvector
+et crée `public.document_chunks`, liée aux documents SA-41. Elle conserve une
+version de document par lot indexé, les métadonnées SA-45 et un vecteur
+`vector(768)`. L'image PostgreSQL 16 des fichiers Compose est
+`pgvector/pgvector:pg16`. Appliquer les migrations avec `python scripts/migrate.py`
+sur une base isolée ou l'environnement prévu; aucun service n'est démarré ici.
+
+`app.documents.vector_repository.VectorChunkRepository` fournit le remplacement
+transactionnel d'un document indexé, la suppression, le nettoyage des versions
+anciennes et la recherche exacte classée par distance cosine (`<=>`). Les filtres
+document et JSONB sont paramétrés. `app.documents.e5_provider.E5EmbeddingProvider`
+charge à la demande le modèle `intfloat/multilingual-e5-base`; il ajoute
+`passage:`/`query:`, vérifie au tokenizer la limite de 512 tokens et échoue
+explicitement au lieu de tronquer. L'installation de ses dépendances permet le
+téléchargement du modèle seulement lors de sa première utilisation réelle.
+
+Les tests SA-46 sont unitaires et utilisent des doubles en mémoire. Aucun test
+PostgreSQL SA-46 n'est activé car aucune base pgvector isolée n'a été configurée
+et vérifiée; les tests ne doivent jamais viser la base de développement.

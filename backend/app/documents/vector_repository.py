@@ -1,0 +1,155 @@
+"""Parameterized PostgreSQL repository for SA-46 vector chunks."""
+
+from __future__ import annotations
+
+import json
+import math
+from collections.abc import Mapping, Sequence
+from typing import Any
+from uuid import UUID
+
+from sqlalchemy import text
+from sqlalchemy.orm import Session
+
+
+VECTOR_DIMENSION = 768
+
+
+class VectorRepositoryError(ValueError):
+    """Invalid chunk or embedding data supplied to the vector repository."""
+
+
+def _checked_vector(values: Sequence[float]) -> list[float]:
+    if isinstance(values, (str, bytes)) or len(values) != VECTOR_DIMENSION:
+        raise VectorRepositoryError("embedding must contain exactly 768 values")
+    vector: list[float] = []
+    for value in values:
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+            raise VectorRepositoryError("embedding values must be finite numbers")
+        vector.append(float(value))
+    return vector
+
+
+class VectorChunkRepository:
+    """Stores versioned chunks and performs exact cosine-distance search."""
+
+    def __init__(self, session: Session) -> None:
+        self.session = session
+
+    def replace_document(
+        self,
+        document_id: UUID,
+        document_version: int,
+        chunks: Sequence[Mapping[str, Any]],
+    ) -> int:
+        """Atomically replace all indexed versions of a document."""
+        if isinstance(document_version, bool) or document_version < 1:
+            raise VectorRepositoryError("document version must be at least 1")
+        prepared = []
+        seen_ids: set[UUID] = set()
+        seen_indexes: set[int] = set()
+        for chunk in chunks:
+            chunk_id = UUID(str(chunk["chunk_id"]))
+            chunk_index = chunk["chunk_index"]
+            if isinstance(chunk_index, bool) or not isinstance(chunk_index, int) or chunk_index < 0:
+                raise VectorRepositoryError("chunk index must be a non-negative integer")
+            if chunk_id in seen_ids or chunk_index in seen_indexes:
+                raise VectorRepositoryError("chunk IDs and indexes must be unique in a document batch")
+            seen_ids.add(chunk_id)
+            seen_indexes.add(chunk_index)
+            vector = _checked_vector(chunk["embedding"])
+            metadata = chunk.get("metadata", {})
+            if not isinstance(metadata, Mapping):
+                raise VectorRepositoryError("chunk metadata must be an object")
+            prepared.append({
+                "chunk_id": chunk_id, "document_id": document_id,
+                "document_version": document_version, "chunk_index": chunk_index,
+                "content": chunk["content"], "page_start": chunk.get("page_start"),
+                "page_end": chunk.get("page_end"), "section": chunk.get("section"),
+                "embedding_model": chunk["embedding_model"],
+                "metadata": json.dumps(dict(metadata), ensure_ascii=False),
+                "embedding": "[" + ",".join(repr(value) for value in vector) + "]",
+            })
+        try:
+            self.session.execute(
+                text("DELETE FROM public.document_chunks WHERE document_id = :document_id"),
+                {"document_id": document_id},
+            )
+            if prepared:
+                self.session.execute(text("""
+                    INSERT INTO public.document_chunks
+                        (chunk_id, document_id, document_version, chunk_index, content,
+                         page_start, page_end, section, embedding_model, metadata, embedding)
+                    VALUES
+                        (:chunk_id, :document_id, :document_version, :chunk_index, :content,
+                         :page_start, :page_end, :section, :embedding_model,
+                         CAST(:metadata AS jsonb), CAST(:embedding AS vector))
+                """), prepared)
+            self.session.commit()
+        except Exception:
+            self.session.rollback()
+            raise
+        return len(prepared)
+
+    def delete_document(self, document_id: UUID) -> int:
+        try:
+            result = self.session.execute(
+                text("DELETE FROM public.document_chunks WHERE document_id = :document_id"),
+                {"document_id": document_id},
+            )
+            self.session.commit()
+        except Exception:
+            self.session.rollback()
+            raise
+        return result.rowcount or 0
+
+    def delete_older_versions(self, document_id: UUID, current_version: int) -> int:
+        if isinstance(current_version, bool) or current_version < 1:
+            raise VectorRepositoryError("document version must be at least 1")
+        try:
+            result = self.session.execute(text("""
+                DELETE FROM public.document_chunks
+                WHERE document_id = :document_id AND document_version < :current_version
+            """), {"document_id": document_id, "current_version": current_version})
+            self.session.commit()
+        except Exception:
+            self.session.rollback()
+            raise
+        return result.rowcount or 0
+
+    def search(
+        self,
+        query_vector: Sequence[float],
+        *,
+        limit: int = 10,
+        document_id: UUID | None = None,
+        metadata_filter: Mapping[str, Any] | None = None,
+    ) -> list[dict[str, Any]]:
+        if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 100:
+            raise VectorRepositoryError("search limit must be between 1 and 100")
+        vector = _checked_vector(query_vector)
+        clauses = []
+        params: dict[str, Any] = {
+            "query_vector": "[" + ",".join(repr(value) for value in vector) + "]",
+            "limit": limit,
+        }
+        if document_id is not None:
+            clauses.append("chunks.document_id = :document_id")
+            params["document_id"] = document_id
+        if metadata_filter is not None:
+            clauses.append("chunks.metadata @> CAST(:metadata_filter AS jsonb)")
+            params["metadata_filter"] = json.dumps(dict(metadata_filter), ensure_ascii=False)
+        where = "WHERE " + " AND ".join(clauses) if clauses else ""
+        rows = self.session.execute(text(f"""
+            SELECT chunk_id, document_id, document_version, chunk_index, content,
+                   page_start, page_end, section, embedding_model, metadata,
+                   embedding <=> CAST(:query_vector AS vector) AS cosine_distance
+            FROM public.document_chunks AS chunks
+            JOIN public.documents_officiels AS documents
+              ON documents.id = chunks.document_id
+             AND documents.version = chunks.document_version
+            {where}
+            ORDER BY embedding <=> CAST(:query_vector AS vector), chunk_id
+            LIMIT :limit
+        """), params).mappings().all()
+        return [dict(row) for row in rows]
