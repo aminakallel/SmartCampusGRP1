@@ -76,7 +76,7 @@ export default function AdmissionsPage() {
           Backend.
         </p>
         <Link
-          href={ROUTES.chat}
+          href={ROUTES.newChat}
           className={buttonStyles("primary", "sm", "mt-5")}
         >
           Poser une question à l’assistant

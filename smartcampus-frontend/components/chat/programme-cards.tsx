@@ -6,8 +6,8 @@ import { buttonStyles } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icons";
 import { cn } from "@/lib/cn";
 import type { ReplyIntent } from "@/lib/assistant";
-import { appConfig } from "@/lib/config";
 import { useTranslation } from "@/lib/i18n";
+import { PreinscriptionButton } from "@/components/auth/preinscription-button";
 import type { Programme } from "@/types";
 
 /** Nombre de cartes affichées avant le bouton « Voir les autres formations ». */
@@ -165,17 +165,7 @@ export function ChatProgrammeCards({
         </button>
       ) : null}
 
-      {appConfig.preinscriptionUrl ? (
-        <a
-          href={appConfig.preinscriptionUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-          className={buttonStyles("primary", "sm", "w-full")}
-        >
-          {t("nav.preinscriptionCta")}
-          <span className="sr-only">{t("nav.opensOnFacultySite")}</span>
-        </a>
-      ) : null}
+      <PreinscriptionButton className="w-full" />
     </div>
   );
 }

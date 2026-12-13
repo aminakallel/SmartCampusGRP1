@@ -1,6 +1,13 @@
 import type { Conversation, ConversationStore } from "./types";
 
-const STORAGE_KEY = "smartcampus-conversations-v1";
+const STORAGE_KEY_PREFIX = "smartcampus-conversations-v1:";
+
+function storageKey(userId: string): string {
+  if (!userId.trim()) {
+    throw new Error("Un compte connecté est requis pour accéder à l’historique.");
+  }
+  return `${STORAGE_KEY_PREFIX}${encodeURIComponent(userId)}`;
+}
 
 function isConversation(value: unknown): value is Conversation {
   if (!value || typeof value !== "object") return false;
@@ -14,8 +21,21 @@ function isConversation(value: unknown): value is Conversation {
   );
 }
 
-export function loadConversationStore(): ConversationStore {
-  const stored = window.localStorage.getItem(STORAGE_KEY);
+function withoutEmptyConversations(store: ConversationStore): ConversationStore {
+  const conversations = store.conversations.filter(
+    (conversation) => conversation.messages.length > 0,
+  );
+  const activeConversationId = conversations.some(
+    (conversation) => conversation.id === store.activeConversationId,
+  )
+    ? store.activeConversationId
+    : conversations[0]?.id ?? null;
+
+  return { conversations, activeConversationId };
+}
+
+export function loadConversationStore(userId: string): ConversationStore {
+  const stored = window.localStorage.getItem(storageKey(userId));
   if (!stored) return { conversations: [], activeConversationId: null };
 
   const parsed: unknown = JSON.parse(stored);
@@ -33,12 +53,18 @@ export function loadConversationStore(): ConversationStore {
     throw new Error("Le format de l’historique local est invalide.");
   }
 
-  return {
+  return withoutEmptyConversations({
     conversations: value.conversations,
     activeConversationId: value.activeConversationId,
-  };
+  });
 }
 
-export function saveConversationStore(store: ConversationStore): void {
-  window.localStorage.setItem(STORAGE_KEY, JSON.stringify(store));
+export function saveConversationStore(
+  userId: string,
+  store: ConversationStore,
+): void {
+  window.localStorage.setItem(
+    storageKey(userId),
+    JSON.stringify(withoutEmptyConversations(store)),
+  );
 }

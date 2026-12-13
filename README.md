@@ -1,116 +1,109 @@
-HEAD
-# SmartCampus AI — Frontend
+# SmartCampus AI — SmartCampusGRP1
 
-Interface de la plateforme agentique d'orientation universitaire **SmartCampus AI**.
-Le site est centré sur le chat : l'accueil propose une conversation avec l'assistant
-IA pour découvrir les formations de l'**IIT** et de l'**ISB**, puis se préinscrire sur
-le site de la faculté. L'espace équipe (dashboard) permet de suivre les candidatures.
+Plateforme d’orientation universitaire pour l’Institut International de Technologie (IIT) et l’International School of Business (ISB), à Sfax, en Tunisie.
 
-> Tâche SA-8 — Initialiser le Frontend (Next.js).
+## Architecture du dépôt
 
-## Stack
+~~~text
+SmartCampusGRP1/
+├── smartcampus-frontend/  # Interface Next.js : catalogue, assistant et espaces utilisateur
+├── backend/               # API FastAPI, authentification, catalogue, conversations et migrations
+├── agents/                # Service Agents IA et outils d’évaluation
+├── docs/                  # Architecture, contrats, modèles de données et rapports QA
+├── docker-compose.yml     # Services PostgreSQL, Agents, Backend et Frontend
+└── .env.example           # Modèle de configuration Docker Compose
+~~~
 
-- **Next.js 16** (App Router, Turbopack)
-- **React 19** + **TypeScript**
-- **Tailwind CSS 4**
+Pour les flux et composants, voir [l’architecture](docs/ARCHITECTURE.md) et [l’index documentaire](docs/README.md).
 
-## Prérequis
+## Démarrage local avec Docker Compose
 
-- **Node.js 20.9 ou supérieur** — vérifier avec `node -v`
-- **npm** (fourni avec Node.js)
+Depuis la racine du dépôt, créez .env uniquement s’il n’existe pas déjà, puis renseignez des valeurs adaptées à votre environnement :
 
-## Installation
+~~~bash
+if [ ! -e .env ]; then cp .env.example .env; fi
+~~~
 
-```bash
-npm install
-```
+Les valeurs d’exemple sont destinées au développement local. Remplacez les valeurs de démonstration, notamment les secrets, avant tout partage ou déploiement. Ne publiez jamais le fichier .env.
 
-## Lancement en développement
+Démarrez la stack :
 
-```bash
-npm run dev
-```
+~~~bash
+docker compose up --build
+~~~
 
-Puis ouvrir [http://localhost:3000](http://localhost:3000) dans le navigateur.
-La page se met à jour automatiquement à chaque modification.
+Compose déclare PostgreSQL, le service Agents, FastAPI et Next.js. Les ports applicatifs sont 8001, 8000 et 3000 respectivement. PostgreSQL reste sur le réseau Compose et n’a pas de port hôte publié par la configuration racine.
 
-## Configuration de la connexion API
+- Frontend : http://localhost:3000
+- Backend : http://localhost:8000
+- Swagger : http://localhost:8000/docs
+- Agents : http://localhost:8001
 
-La connexion au backend est pilotée par variables d'environnement. Copier le fichier
-d'exemple puis adapter si nécessaire :
+Arrêt sans suppression des données :
 
-```bash
-copy .env.example .env.local
-```
+~~~bash
+docker compose down
+~~~
 
-| Variable                         | Rôle                                                                | Valeur par défaut |
-| -------------------------------- | ------------------------------------------------------------------- | ----------------- |
-| `NEXT_PUBLIC_API_BASE_URL`       | URL de base du backend (ex. `http://localhost:8000`).               | vide              |
-| `NEXT_PUBLIC_USE_MOCK_API`       | `"true"` pour forcer les données locales, `"false"` pour l'API.     | vide              |
-| `NEXT_PUBLIC_PREINSCRIPTION_URL` | Lien externe du formulaire de préinscription de la faculté.         | vide              |
+Ne supprimez pas le volume PostgreSQL avec une commande de suppression de volumes.
 
-> Le bouton « Se préinscrire » est masqué tant que `NEXT_PUBLIC_PREINSCRIPTION_URL`
-> est vide (aucun lien mort n'est affiché).
+## Démarrage local séparé
 
-**Fonctionnement du mode mock :** tant que `NEXT_PUBLIC_API_BASE_URL` est vide,
-l'application fonctionne **sans backend** grâce aux données de démonstration
-(`lib/mock-data.ts`). Dès que l'URL est renseignée, les services appellent l'API réelle
-(par exemple `GET {API_BASE_URL}/api/catalogue/programmes`).
+Le service Agents est optionnel lorsque le Backend utilise son fournisseur local Ollama. Pour exécuter les services séparément, ouvrez des terminaux distincts depuis la racine du dépôt.
 
-> Les variables exposées au navigateur doivent obligatoirement être préfixées par
-> `NEXT_PUBLIC_`, c'est pourquoi la variable `API_BASE_URL` est nommée
-> `NEXT_PUBLIC_API_BASE_URL`.
+1. Si le fournisseur choisi utilise Ollama, démarrez Ollama et installez le modèle configuré.
+2. Pour le service Agents :
 
-## Structure du projet
+   ~~~cmd
+   uvicorn agents.app:app --host 127.0.0.1 --port 8001 --reload
+   ~~~
 
-```
-app/                         Routes et pages (App Router)
-  layout.tsx                 Layout racine (header + footer + chat + métadonnées)
-  page.tsx                   Accueil (chat ouvert automatiquement)
-  dashboard/                 Espace admissions (responsables)
-  not-found.tsx              Page 404
-components/
-  site/                      Header et footer du site
-  ui/                        Composants communs (Button, Card, Badge, Container...)
-  chat/                      Chat, cartes de formations
-lib/
-  config.ts                  Configuration (API, préinscription, mode mock)
-  api-client.ts              Client HTTP générique vers le backend
-  services/catalogue.ts      Services de consultation du catalogue
-  assistant.ts               Réponses simulées du chat (mode mock)
-  mock-data.ts               Données de démonstration
-  navigation.ts              Éléments de navigation
-  cn.ts                      Utilitaire de classes CSS
-types/                       Types métier partagés (Programme, ChatMessage...)
-```
+3. Pour le Backend, configurez d’abord backend/.env à partir de backend/.env.example, puis lancez :
 
-## Routes disponibles
+   ~~~cmd
+   cd backend
+   set LLM_PROVIDER=agents
+   set AGENTS_BASE_URL=http://127.0.0.1:8001
+   set CORS_ORIGINS=http://localhost:3000
+   uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload
+   ~~~
 
-| Route        | Description                                    |
-| ------------ | ---------------------------------------------- |
-| `/`          | Accueil — chat d'orientation (ouvert d'office) |
-| `/dashboard` | Espace admissions (responsables)               |
+   Vérifiez notamment DATABASE_URL, JWT_SECRET, CORS_ORIGINS et les paramètres du fournisseur IA. La configuration locale SmartCampus utilise le port 55432; le port 5432 est réservé au service PostgreSQL Odoo sur les postes concernés.
 
-La préinscription n'est plus une route interne : elle pointe vers le formulaire
-externe de la faculté via `NEXT_PUBLIC_PREINSCRIPTION_URL`.
+4. Pour le Frontend :
 
-## Scripts
+   ~~~cmd
+   cd smartcampus-frontend
+   npm ci
+   npm run dev
+   ~~~
 
-| Commande        | Description                                  |
-| --------------- | -------------------------------------------- |
-| `npm run dev`   | Démarre le serveur de développement           |
-| `npm run build` | Compile l'application pour la production      |
-| `npm start`     | Démarre le serveur de production              |
-| `npm run lint`  | Analyse statique du code (ESLint)             |
+   Le Frontend est disponible sur http://localhost:3000. Pour les appels navigateur, le Backend doit autoriser l’origine http://localhost:3000 dans CORS_ORIGINS.
 
-## Notes
+Les instructions détaillées du Backend sont dans [backend/README.md](backend/README.md), et celles du Frontend dans [smartcampus-frontend/README.md](smartcampus-frontend/README.md).
 
-- Les réponses de l'assistant utilisent des **données mockées** (`lib/mock-data.ts`) :
-  le modèle LLM (SA-36/SA-37), la mémoire conversationnelle (SA-26) et les API du
-  catalogue (SA-21) seront connectés ultérieurement.
-- Le chat remplace le catalogue : il répond avec les formations issues de
-  `lib/mock-data.ts` et affiche des cartes dépliables dans le fil.
-- L'interface est **responsive** et prend en charge le thème clair et sombre.
-=======
-"# SmartCampusGRP1" 
-origin/roua
+## Vérifications
+
+Depuis backend/ :
+
+~~~bash
+python -m pytest -v
+~~~
+
+Depuis smartcampus-frontend/ :
+
+~~~bash
+npx tsc --noEmit
+npm run lint
+npm run build
+~~~
+
+Le script npm run build utilise Webpack selon la configuration actuelle du package.json.
+
+Pour régénérer les graphiques d’évaluation SA-33, depuis la racine :
+
+~~~bash
+python agents/evaluation/generate_charts.py
+~~~
+
+Les tests PostgreSQL nécessitent une base explicitement jetable et une configuration adaptée. Ne les dirigez jamais vers une base partagée ou de production.

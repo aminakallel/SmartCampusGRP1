@@ -29,13 +29,13 @@ Aucune animation d’entrée. Transitions de 150 ms sur hover et focus. Respecte
 Contraste AA, :focus-visible 2 px iit, landmarks (header, nav, main, footer), lien « Aller au contenu », aria-live="polite" sur les messages du chat.
 
 ## Rédaction
-Vouvoiement, phrases courtes, casse de phrase. Boutons avec un verbe : « Parler à l’assistant », « Se préinscrire ». Aucun jargon côté candidat (RAG, LangGraph, LLM, human-in-the-loop). Ne rien promettre qui n’existe pas : fonctionnalité non livrée = badge « Bientôt » ; données fictives = mention « Exemple » ou « Données de démonstration ». Apostrophe typographique ’.
+Vouvoiement, phrases courtes, casse de phrase. Boutons avec un verbe : « Parler à l’assistant », « S’inscrire ». Aucun jargon côté candidat (RAG, LangGraph, LLM, human-in-the-loop). Ne rien promettre qui n’existe pas : fonctionnalité non livrée = badge « Bientôt » ; données fictives = mention « Exemple » ou « Données de démonstration ». Apostrophe typographique ’.
 
 ## Interdits
 Étiquettes en MAJUSCULES au-dessus des titres, chiffres de remplissage (24/7, « 5 étapes »), un seul mot coloré dans un titre, cartes identiques partout, « → » ajouté aux boutons.
 
 ## Périmètre
-Le site public est une application universitaire avec une navigation latérale : accueil, assistant IA, formations IIT, formations ISB, conditions d’admission et à propos. L’espace équipe (dashboard) reste disponible. La préinscription, lorsqu’un lien officiel est configuré, se fait sur le site de la faculté via NEXT_PUBLIC_PREINSCRIPTION_URL.
+Le site public est une application universitaire avec une navigation latérale : accueil, assistant IA, formations IIT, formations ISB, conditions d’admission et à propos. L’espace équipe (dashboard) reste disponible. Le bouton d’inscription reste accessible dans la navigation ; il ouvre NEXT_PUBLIC_PREINSCRIPTION_URL, avec https://nau.tn/ comme destination par défaut.
 
 Le chat, les catalogues publics et l’historique fonctionnent avec les données locales de démonstration. Les conversations sont enregistrées dans le navigateur et ne sont pas synchronisées avec le Backend. Les services de données restent séparés afin de permettre un branchement API ultérieur sans modifier les composants.
 

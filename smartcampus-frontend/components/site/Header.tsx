@@ -3,8 +3,9 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useTheme } from "@/components/providers/theme-provider";
-import { buttonStyles } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icons";
+import { PreinscriptionButton } from "@/components/auth/preinscription-button";
+import { CreateAccountLink } from "@/components/auth/create-account-link";
 import { appConfig } from "@/lib/config";
 import { useTranslation } from "@/lib/i18n";
 import { ROUTES } from "@/lib/routes";
@@ -40,7 +41,6 @@ function ThemeToggle() {
 export default function Header() {
   const { t } = useTranslation();
   const [menuOpen, setMenuOpen] = useState(false);
-  const preinscriptionUrl = appConfig.preinscriptionUrl;
 
   useEffect(() => {
     function handleKeyDown(event: KeyboardEvent) {
@@ -63,20 +63,8 @@ export default function Header() {
 
         <div className="hidden items-center gap-2 md:flex">
           <ThemeToggle />
-          {preinscriptionUrl ? (
-            <a
-              href={preinscriptionUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className={buttonStyles("primary", "sm")}
-            >
-              {t("nav.preinscriptionCta")}
-              <span className="sr-only">
-                {" "}
-                {t("nav.opensOnFacultySite")}
-              </span>
-            </a>
-          ) : null}
+          <CreateAccountLink size="sm" />
+          <PreinscriptionButton />
         </div>
 
         <button
@@ -95,21 +83,12 @@ export default function Header() {
         <div id="mobile-menu" className="border-t border-line bg-surface md:hidden">
           <div className="mx-auto flex max-w-6xl items-center gap-2 px-5 py-4">
             <ThemeToggle />
-            {preinscriptionUrl ? (
-              <a
-                href={preinscriptionUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                onClick={() => setMenuOpen(false)}
-                className={buttonStyles("primary", "sm", "flex-1")}
-              >
-                {t("nav.preinscriptionCta")}
-                <span className="sr-only">
-                  {" "}
-                  {t("nav.opensOnFacultySite")}
-                </span>
-              </a>
-            ) : null}
+            <CreateAccountLink
+              size="sm"
+              className="flex-1"
+              onClick={() => setMenuOpen(false)}
+            />
+            <PreinscriptionButton />
           </div>
         </div>
       ) : null}

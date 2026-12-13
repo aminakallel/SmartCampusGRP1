@@ -7,12 +7,13 @@ import { LogoMark } from "@/components/site/Header";
 import { buttonStyles } from "@/components/ui/button";
 import { Icon, type IconName } from "@/components/ui/icons";
 import { cn } from "@/lib/cn";
-import { appConfig } from "@/lib/config";
 import { useConversations } from "@/components/providers/conversation-provider";
 import { NAV_ITEMS } from "@/lib/navigation";
 import { useTheme } from "@/components/providers/theme-provider";
-import { useTranslation } from "@/lib/i18n";
 import { ROUTES } from "@/lib/routes";
+import { PreinscriptionButton } from "@/components/auth/preinscription-button";
+import { CreateAccountLink } from "@/components/auth/create-account-link";
+import { logout, ROLE_LABELS, useSession } from "@/lib/admin/auth";
 
 const NAV_ICONS: IconName[] = [
   "home",
@@ -42,7 +43,7 @@ function ThemeButton() {
 export default function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
-  const { t } = useTranslation();
+  const user = useSession();
   const {
     conversations,
     activeConversationId,
@@ -53,6 +54,9 @@ export default function AppShell({ children }: { children: ReactNode }) {
     isHydrated,
     storageError,
   } = useConversations();
+  const historyConversations = conversations.filter(
+    (conversation) => conversation.messages.length > 0,
+  );
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [editingConversation, setEditingConversation] = useState<{
@@ -63,7 +67,6 @@ export default function AppShell({ children }: { children: ReactNode }) {
     id: string;
     title: string;
   } | null>(null);
-  const preinscriptionUrl = appConfig.preinscriptionUrl;
 
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
@@ -77,7 +80,14 @@ export default function AppShell({ children }: { children: ReactNode }) {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, []);
 
-  if (pathname.startsWith("/dashboard") || pathname.startsWith("/connexion")) {
+  if (
+    pathname.startsWith("/dashboard") ||
+    pathname.startsWith("/connexion") ||
+    pathname.startsWith("/inscription") ||
+    pathname.startsWith("/mot-de-passe-oublie") ||
+    pathname.startsWith("/reinitialiser-mot-de-passe") ||
+    pathname.startsWith("/admin")
+  ) {
     return <div id="contenu">{children}</div>;
   }
 
@@ -168,6 +178,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
             <button
               type="button"
               onClick={startConversation}
+              disabled={!isHydrated}
               title="Nouvelle conversation"
               className={cn(
                 "flex h-11 w-full items-center gap-3 rounded-lg border border-line px-3 text-left text-sm font-medium text-ink transition-colors hover:bg-paper",
@@ -192,7 +203,14 @@ export default function AppShell({ children }: { children: ReactNode }) {
                   href={item.href}
                   aria-current={isActive ? "page" : undefined}
                   title={collapsed ? item.label : undefined}
-                  onClick={() => setMobileOpen(false)}
+                  onClick={(event) => {
+                    if (item.href === ROUTES.chat) {
+                      event.preventDefault();
+                      startConversation();
+                      return;
+                    }
+                    setMobileOpen(false);
+                  }}
                   className={cn(
                     "flex h-11 items-center gap-3 rounded-lg px-3 text-sm transition-colors",
                     isActive
@@ -210,89 +228,87 @@ export default function AppShell({ children }: { children: ReactNode }) {
             })}
           </nav>
 
-          <section
-            aria-label="Historique des conversations"
-            className={cn(
-              "min-h-0 flex-1 border-t border-line px-3 py-4",
-              collapsed && "md:hidden",
-            )}
-          >
-            <h2 className="px-2 text-xs font-semibold text-muted">
-              Historique
-            </h2>
-            {isHydrated && storageError ? (
-              <p
-                role="alert"
-                className="mt-2 rounded-lg border border-warning/40 bg-warning/10 px-2 py-2 text-xs leading-5 text-ink"
-              >
-                {storageError}
-              </p>
-            ) : null}
-            <div className="mt-2 space-y-1">
-              {!isHydrated ? (
-                <p className="px-2 py-2 text-xs text-muted">
-                  Chargement de l’historique…
-                </p>
-              ) : conversations.length === 0 ? (
-                <p className="px-2 py-2 text-xs leading-relaxed text-muted">
-                  Vos conversations apparaîtront ici.
-                </p>
-              ) : (
-                conversations.map((conversation) => (
-                  <div
-                    key={conversation.id}
-                    className={cn(
-                      "group flex items-center gap-1 rounded-lg px-1",
-                      activeConversationId === conversation.id
-                        ? "bg-surface-muted"
-                        : "hover:bg-surface-muted",
-                    )}
-                  >
-                    <button
-                      type="button"
-                      onClick={() => openConversation(conversation.id)}
-                      title={conversation.title}
-                      aria-current={
-                        activeConversationId === conversation.id
-                          ? "page"
-                          : undefined
-                      }
-                      className="flex h-10 min-w-0 flex-1 items-center gap-2 rounded-md px-2 text-left text-sm text-ink"
-                    >
-                      <Icon
-                        name="message"
-                        size={15}
-                        className="shrink-0 text-muted"
-                      />
-                      <span className="truncate">{conversation.title}</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        editConversation(conversation.id, conversation.title)
-                      }
-                      aria-label={`Renommer ${conversation.title}`}
-                      title="Renommer"
-                      className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-muted opacity-100 hover:bg-paper hover:text-ink focus-visible:opacity-100 md:opacity-0 md:group-hover:opacity-100"
-                    >
-                      <Icon name="edit" size={14} />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        removeConversation(conversation.id, conversation.title)
-                      }
-                      aria-label={`Supprimer ${conversation.title}`}
-                      title="Supprimer"
-                      className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-muted opacity-100 hover:bg-paper hover:text-danger focus-visible:opacity-100 md:opacity-0 md:group-hover:opacity-100"
-                    >
-                      <Icon name="trash" size={14} />
-                    </button>
-                  </div>
-                ))
+          {user && isHydrated ? (
+            <section
+              aria-label="Historique des conversations"
+              className={cn(
+                "min-h-0 flex-1 border-t border-line px-3 py-4",
+                collapsed && "md:hidden",
               )}
-            </div>
-          </section>
+            >
+              <h2 className="px-2 text-xs font-semibold text-muted">
+                Historique
+              </h2>
+              {isHydrated && storageError ? (
+                <p
+                  role="alert"
+                  className="mt-2 rounded-lg border border-warning/40 bg-warning/10 px-2 py-2 text-xs leading-5 text-ink"
+                >
+                  {storageError}
+                </p>
+              ) : null}
+              <div className="mt-2 space-y-1">
+                {historyConversations.length === 0 ? (
+                  <p className="px-2 py-2 text-xs leading-relaxed text-muted">
+                    Vos conversations apparaîtront ici.
+                  </p>
+                ) : (
+                  historyConversations.map((conversation) => (
+                    <div
+                      key={conversation.id}
+                      className={cn(
+                        "group flex items-center gap-1 rounded-lg px-1",
+                        activeConversationId === conversation.id
+                          ? "bg-surface-muted"
+                          : "hover:bg-surface-muted",
+                      )}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => openConversation(conversation.id)}
+                        title={conversation.title}
+                        aria-current={
+                          activeConversationId === conversation.id
+                            ? "page"
+                            : undefined
+                        }
+                        className="flex h-10 min-w-0 flex-1 items-center gap-2 rounded-md px-2 text-left text-sm text-ink"
+                      >
+                        <Icon
+                          name="message"
+                          size={15}
+                          className="shrink-0 text-muted"
+                        />
+                        <span className="truncate">{conversation.title}</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          editConversation(conversation.id, conversation.title)
+                        }
+                        aria-label={`Renommer ${conversation.title}`}
+                        title="Renommer"
+                        className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-muted opacity-100 hover:bg-paper hover:text-ink focus-visible:opacity-100 md:opacity-0 md:group-hover:opacity-100"
+                      >
+                        <Icon name="edit" size={14} />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          removeConversation(conversation.id, conversation.title)
+                        }
+                        aria-label={`Supprimer ${conversation.title}`}
+                        title="Supprimer"
+                        className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-muted opacity-100 hover:bg-paper hover:text-danger focus-visible:opacity-100 md:opacity-0 md:group-hover:opacity-100"
+                      >
+                        <Icon name="trash" size={14} />
+                      </button>
+                    </div>
+                  ))
+                )}
+              </div>
+            </section>
+          ) : null}
         </div>
 
         <div
@@ -303,47 +319,91 @@ export default function AppShell({ children }: { children: ReactNode }) {
         >
           {collapsed ? (
             <div className="hidden items-center gap-1 md:flex">
-              {preinscriptionUrl ? (
-                <a
-                  href={preinscriptionUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  aria-label={t("nav.preinscriptionCta")}
-                  title={t("nav.preinscriptionCta")}
-                  className={buttonStyles("primary", "sm", "h-10 w-10 px-0")}
+              {user ? (
+                <span
+                  title={user.nom}
+                  aria-label={`Connecté : ${user.nom}`}
+                  className="inline-flex h-10 w-10 items-center justify-center rounded-lg bg-surface-muted text-xs font-semibold text-ink"
                 >
-                  <Icon name="clipboard-check" size={18} />
-                </a>
+                  {user.nom
+                    .split(/\s+/)
+                    .map((part) => part[0])
+                    .join("")
+                    .slice(0, 2)
+                    .toUpperCase()}
+                </span>
               ) : null}
+              <PreinscriptionButton iconOnly />
               <ThemeButton />
             </div>
           ) : (
             <>
               <div className="flex min-h-10 items-center justify-between gap-2">
                 <div className="min-w-0">
-                  <p className="truncate text-xs font-medium text-ink">
-                    Mode autonome
-                  </p>
-                  <p className="truncate text-[11px] text-muted">
-                    Données locales, non synchronisées
-                  </p>
+                  {user ? (
+                    <>
+                      <p className="truncate text-xs font-medium text-ink">
+                        {user.nom}
+                      </p>
+                      <p className="truncate text-[11px] text-muted">
+                        {ROLE_LABELS[user.role]}
+                      </p>
+                    </>
+                  ) : (
+                    <>
+                      <p className="truncate text-xs font-medium text-ink">
+                        Mode autonome
+                      </p>
+                      <p className="truncate text-[11px] text-muted">
+                        Données locales, non synchronisées
+                      </p>
+                    </>
+                  )}
                 </div>
                 <ThemeButton />
               </div>
-              {preinscriptionUrl ? (
-                <a
-                  href={preinscriptionUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className={buttonStyles("primary", "sm", "self-start")}
-                >
-                  {t("nav.preinscriptionCta")}
-                  <span className="sr-only">
-                    {" "}
-                    {t("nav.opensOnFacultySite")}
-                  </span>
-                </a>
-              ) : null}
+              {user ? (
+                <div className="flex flex-wrap items-center gap-2">
+                  <Link
+                    href={ROUTES.changePassword}
+                    onClick={() => setMobileOpen(false)}
+                    className={buttonStyles("secondary", "sm")}
+                  >
+                    Changer le mot de passe
+                  </Link>
+                  {user.role === "admin" ? (
+                    <Link
+                      href={ROUTES.dashboard}
+                      onClick={() => setMobileOpen(false)}
+                      className={buttonStyles("secondary", "sm")}
+                    >
+                      Tableau de bord Admin
+                    </Link>
+                  ) : null}
+                  <button
+                    type="button"
+                    onClick={logout}
+                    className={buttonStyles("ghost", "sm", "self-start")}
+                  >
+                    Se déconnecter
+                  </button>
+                </div>
+              ) : (
+                <div className="flex flex-wrap items-center gap-2">
+                  <CreateAccountLink
+                    size="sm"
+                    onClick={() => setMobileOpen(false)}
+                  />
+                  <Link
+                    href={ROUTES.connexion}
+                    onClick={() => setMobileOpen(false)}
+                    className={buttonStyles("ghost", "sm")}
+                  >
+                    Se connecter
+                  </Link>
+                </div>
+              )}
+              <PreinscriptionButton />
             </>
           )}
         </div>
@@ -367,11 +427,17 @@ export default function AppShell({ children }: { children: ReactNode }) {
             <LogoMark />
             SmartCampus AI
           </Link>
+          {user ? (
+            <span className="ml-auto max-w-[8rem] truncate text-xs font-medium text-ink">
+              {user.nom}
+            </span>
+          ) : null}
+          <PreinscriptionButton iconOnly className={user ? undefined : "ml-auto"} />
           <button
             type="button"
             onClick={startConversation}
             aria-label="Nouvelle conversation"
-            className="ml-auto inline-flex h-10 w-10 items-center justify-center rounded-lg text-ink hover:bg-surface-muted"
+            className="inline-flex h-10 w-10 items-center justify-center rounded-lg text-ink hover:bg-surface-muted"
           >
             <Icon name="plus" size={19} />
           </button>

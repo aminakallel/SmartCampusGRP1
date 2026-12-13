@@ -5,4 +5,6 @@ __pycache__/
 *.py[cod]
 .smartcampus_pgdata/
 .smartcampus_pg.log
+.smartcampus_memory_users.json
 backups/
+storage/

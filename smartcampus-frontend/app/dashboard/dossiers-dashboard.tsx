@@ -1,163 +1,57 @@
 "use client";
 
 import { useState } from "react";
-import { Badge, type BadgeTone } from "@/components/ui/badge";
+import { Badge } from "@/components/ui/badge";
 import Button from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Icon, type IconName } from "@/components/ui/icons";
 import { Input } from "@/components/ui/input";
+import { canAccess, useSession } from "@/lib/admin/auth";
+import {
+  DOSSIER_STATUTS,
+  DOSSIER_STATUT_TONE,
+  updateDossierStatut,
+  useDossiers,
+  type DossierStatut,
+} from "@/lib/admin/dossiers";
 import { cn } from "@/lib/cn";
 import { useTranslation } from "@/lib/i18n";
 import type { Etablissement } from "@/types";
-
-type Statut = "En attente" | "Préinscrit" | "Entretien planifié" | "Admis";
-
-const STATUTS: Statut[] = [
-  "En attente",
-  "Préinscrit",
-  "Entretien planifié",
-  "Admis",
-];
-
-const STATUT_TONE: Record<Statut, BadgeTone> = {
-  "En attente": "warning",
-  Préinscrit: "neutral",
-  "Entretien planifié": "neutral",
-  Admis: "success",
-};
-
-interface Dossier {
-  id: string;
-  candidat: string;
-  email: string;
-  etablissement: Etablissement;
-  formation: string;
-  statut: Statut;
-  misAJour: string;
-}
-
-/** Dossiers de démonstration (aucun appel backend sur cette version). */
-const DOSSIERS: Dossier[] = [
-  {
-    id: "d-001",
-    candidat: "Amine Ben Salah",
-    email: "amine.bensalah@example.tn",
-    etablissement: "IIT",
-    formation: "Cycle Préparatoire MP",
-    statut: "En attente",
-    misAJour: "12 nov. 2026",
-  },
-  {
-    id: "d-002",
-    candidat: "Ines Trabelsi",
-    email: "ines.trabelsi@example.tn",
-    etablissement: "ISB",
-    formation: "Licence en Management",
-    statut: "Préinscrit",
-    misAJour: "11 nov. 2026",
-  },
-  {
-    id: "d-003",
-    candidat: "Youssef Khelifi",
-    email: "youssef.khelifi@example.tn",
-    etablissement: "IIT",
-    formation: "Cycle Ingénieur Informatique",
-    statut: "Entretien planifié",
-    misAJour: "10 nov. 2026",
-  },
-  {
-    id: "d-004",
-    candidat: "Salma Gharbi",
-    email: "salma.gharbi@example.tn",
-    etablissement: "ISB",
-    formation: "Cycle Ingénieur en Management",
-    statut: "Admis",
-    misAJour: "09 nov. 2026",
-  },
-  {
-    id: "d-005",
-    candidat: "Mehdi Bouazizi",
-    email: "mehdi.bouazizi@example.tn",
-    etablissement: "IIT",
-    formation: "Licence en Sciences de l’Informatique",
-    statut: "Préinscrit",
-    misAJour: "08 nov. 2026",
-  },
-  {
-    id: "d-006",
-    candidat: "Nour Jaziri",
-    email: "nour.jaziri@example.tn",
-    etablissement: "ISB",
-    formation: "Licence en Management",
-    statut: "En attente",
-    misAJour: "08 nov. 2026",
-  },
-  {
-    id: "d-007",
-    candidat: "Rania Hamdi",
-    email: "rania.hamdi@example.tn",
-    etablissement: "IIT",
-    formation: "Cycle Ingénieur Génie Électrique",
-    statut: "Entretien planifié",
-    misAJour: "07 nov. 2026",
-  },
-  {
-    id: "d-008",
-    candidat: "Karim Zouari",
-    email: "karim.zouari@example.tn",
-    etablissement: "IIT",
-    formation: "Cycle Préparatoire MP",
-    statut: "Admis",
-    misAJour: "05 nov. 2026",
-  },
-  {
-    id: "d-009",
-    candidat: "Emna Chaabane",
-    email: "emna.chaabane@example.tn",
-    etablissement: "ISB",
-    formation: "Cycle Ingénieur en Management",
-    statut: "Préinscrit",
-    misAJour: "04 nov. 2026",
-  },
-  {
-    id: "d-010",
-    candidat: "Hedi Mansouri",
-    email: "hedi.mansouri@example.tn",
-    etablissement: "IIT",
-    formation: "Licence en Sciences de l’Informatique",
-    statut: "En attente",
-    misAJour: "03 nov. 2026",
-  },
-];
 
 type FiltreEtablissement = "tous" | Etablissement;
 
 export default function DossiersDashboard() {
   const { dict } = useTranslation();
   const dash = dict.dashboard;
+  const user = useSession();
+
+  const allDossiers = useDossiers();
+  const scopedDossiers = user
+    ? allDossiers.filter((dossier) => canAccess(user, dossier.etablissement))
+    : allDossiers;
 
   const INDICATEURS: { icon: IconName; label: string; valeur: number }[] = [
-    { icon: "users", label: dash.indicators.tracked, valeur: DOSSIERS.length },
+    { icon: "users", label: dash.indicators.tracked, valeur: scopedDossiers.length },
     {
       icon: "clock",
       label: dash.indicators.pending,
-      valeur: DOSSIERS.filter((dossier) => dossier.statut === "En attente").length,
+      valeur: scopedDossiers.filter((dossier) => dossier.statut === "En attente").length,
     },
     {
       icon: "calendar-check",
       label: dash.indicators.interviews,
-      valeur: DOSSIERS.filter(
+      valeur: scopedDossiers.filter(
         (dossier) => dossier.statut === "Entretien planifié",
       ).length,
     },
     {
       icon: "check",
       label: dash.indicators.admitted,
-      valeur: DOSSIERS.filter((dossier) => dossier.statut === "Admis").length,
+      valeur: scopedDossiers.filter((dossier) => dossier.statut === "Admis").length,
     },
   ];
 
-  const STATUT_LABEL: Record<Statut, string> = {
+  const STATUT_LABEL: Record<DossierStatut, string> = {
     "En attente": dash.statuses.pending,
     Préinscrit: dash.statuses.preinscribed,
     "Entretien planifié": dash.statuses.interview,
@@ -165,12 +59,12 @@ export default function DossiersDashboard() {
   };
 
   const [recherche, setRecherche] = useState("");
-  const [statut, setStatut] = useState<Statut | "tous">("tous");
+  const [statut, setStatut] = useState<DossierStatut | "tous">("tous");
   const [etablissement, setEtablissement] =
     useState<FiltreEtablissement>("tous");
 
   const terme = recherche.trim().toLowerCase();
-  const dossiers = DOSSIERS.filter((dossier) => {
+  const dossiers = scopedDossiers.filter((dossier) => {
     const correspondEtablissement =
       etablissement === "tous" || dossier.etablissement === etablissement;
     const correspondStatut = statut === "tous" || dossier.statut === statut;
@@ -232,12 +126,12 @@ export default function DossiersDashboard() {
               id="filtre-statut"
               value={statut}
               onChange={(event) =>
-                setStatut(event.target.value as Statut | "tous")
+                setStatut(event.target.value as DossierStatut | "tous")
               }
               className="h-11 w-full rounded-lg border border-line bg-surface px-3.5 text-sm text-ink transition-colors duration-150 outline-none focus-visible:border-border-strong"
             >
               <option value="tous">{dash.allStatuses}</option>
-              {STATUTS.map((option) => (
+              {DOSSIER_STATUTS.map((option) => (
                 <option key={option} value={option}>
                   {STATUT_LABEL[option]}
                 </option>
@@ -285,7 +179,7 @@ export default function DossiersDashboard() {
 
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p aria-live="polite" className="text-sm text-muted">
-          {dash.resultsCount(dossiers.length, DOSSIERS.length)}
+          {dash.resultsCount(dossiers.length, scopedDossiers.length)}
         </p>
         {filtresActifs ? (
           <Button variant="ghost" size="sm" onClick={reinitialiser}>
@@ -358,9 +252,25 @@ export default function DossiersDashboard() {
                   </td>
                   <td className="px-4 py-3 text-muted">{dossier.formation}</td>
                   <td className="px-4 py-3">
-                    <Badge tone={STATUT_TONE[dossier.statut]}>
-                      {STATUT_LABEL[dossier.statut]}
-                    </Badge>
+                    <div className="flex items-center gap-2">
+                      <Badge tone={DOSSIER_STATUT_TONE[dossier.statut]}>
+                        {STATUT_LABEL[dossier.statut]}
+                      </Badge>
+                      <select
+                        aria-label={`Statut de ${dossier.candidat}`}
+                        value={dossier.statut}
+                        onChange={(event) =>
+                          updateDossierStatut(dossier.id, event.target.value as DossierStatut)
+                        }
+                        className="h-8 rounded-md border border-line bg-surface px-2 text-xs text-ink outline-none focus-visible:border-border-strong"
+                      >
+                        {DOSSIER_STATUTS.map((option) => (
+                          <option key={option} value={option}>
+                            {STATUT_LABEL[option]}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
                   </td>
                   <td className="px-4 py-3 whitespace-nowrap text-muted">
                     {dossier.misAJour}

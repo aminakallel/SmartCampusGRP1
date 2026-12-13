@@ -85,7 +85,7 @@ export default function ProgrammeListPage({
           des mêmes données locales de démonstration.
         </p>
         <Link
-          href={ROUTES.chat}
+          href={ROUTES.newChat}
           className={buttonStyles("primary", "sm", "mt-4 shrink-0 sm:mt-0")}
         >
           Parler à l’assistant

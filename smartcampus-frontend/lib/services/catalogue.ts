@@ -6,20 +6,20 @@ import type { Programme } from "@/types";
 /**
  * Récupère la liste des formations (consultation du catalogue).
  *
- * - API configurée : GET {API_BASE_URL}/api/catalogue/programmes
+ * - API configurée : GET {API_BASE_URL}/api/v1/catalogue/programmes
  * - sinon          : données mockées locales
  */
 export async function getProgrammes(): Promise<Programme[]> {
   if (apiConfig.useMock) {
     return MOCK_PROGRAMMES;
   }
-  return apiFetch<Programme[]>("/api/catalogue/programmes");
+  return apiFetch<Programme[]>("/api/v1/catalogue/programmes");
 }
 
 /**
  * Récupère une formation par son identifiant d'URL.
  *
- * - API configurée : GET {API_BASE_URL}/api/catalogue/programmes/{slug}
+ * - API configurée : GET {API_BASE_URL}/api/v1/catalogue/programmes/{slug}
  * - sinon          : données mockées locales
  */
 export async function getProgrammeBySlug(
@@ -28,5 +28,5 @@ export async function getProgrammeBySlug(
   if (apiConfig.useMock) {
     return MOCK_PROGRAMMES.find((programme) => programme.slug === slug);
   }
-  return apiFetch<Programme>(`/api/catalogue/programmes/${slug}`);
+  return apiFetch<Programme>(`/api/v1/catalogue/programmes/${slug}`);
 }

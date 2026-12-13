@@ -8,7 +8,6 @@ import {
   useMemo,
   useRef,
   useState,
-  useSyncExternalStore,
   type ReactNode,
 } from "react";
 import {
@@ -20,6 +19,12 @@ import type {
   ConversationMessage,
 } from "@/lib/conversations/types";
 import { getAssistantService } from "@/lib/services/assistant";
+import type { ConversationHistoryMessage } from "@/lib/services/chat";
+import {
+  getAccessToken,
+  useSession,
+  verifySession,
+} from "@/lib/admin/auth";
 
 interface ConversationContextValue {
   conversations: Conversation[];
@@ -40,52 +45,10 @@ interface ConversationContextValue {
 interface PendingReply {
   conversationId: string;
   content: string;
+  history: ConversationHistoryMessage[];
 }
 
 const ConversationContext = createContext<ConversationContextValue | null>(null);
-
-function subscribeToHydration() {
-  return () => {};
-}
-
-function getClientHydrationSnapshot() {
-  return true;
-}
-
-function getServerHydrationSnapshot() {
-  return false;
-}
-
-function getInitialConversationState() {
-  if (typeof window === "undefined") {
-    return {
-      conversations: [] as Conversation[],
-      activeConversationId: null as string | null,
-      storageError: null as string | null,
-      storageAvailable: true,
-    };
-  }
-
-  try {
-    const store = loadConversationStore();
-    return {
-      conversations: orderByRecent(store.conversations),
-      activeConversationId: store.activeConversationId,
-      storageError: null,
-      storageAvailable: true,
-    };
-  } catch (error) {
-    return {
-      conversations: [] as Conversation[],
-      activeConversationId: null,
-      storageError:
-        error instanceof Error
-          ? error.message
-          : "L’historique local n’a pas pu être lu.",
-      storageAvailable: false,
-    };
-  }
-}
 
 function createMessage(
   role: ConversationMessage["role"],
@@ -110,33 +73,81 @@ function orderByRecent(conversations: Conversation[]): Conversation[] {
 }
 
 export function ConversationProvider({ children }: { children: ReactNode }) {
-  const [initialState] = useState(getInitialConversationState);
-  const [conversations, setConversations] = useState<Conversation[]>(
-    initialState.conversations,
-  );
+  const user = useSession();
+  const sessionScope =
+    user === undefined
+      ? null
+      : user === null
+        ? "guest"
+        : `${user.id}:${getAccessToken() ?? ""}`;
+  const [conversations, setConversations] = useState<Conversation[]>([]);
   const [activeConversationId, setActiveConversationId] = useState<string | null>(
-    initialState.activeConversationId,
+    null,
   );
-  const isHydrated = useSyncExternalStore(
-    subscribeToHydration,
-    getClientHydrationSnapshot,
-    getServerHydrationSnapshot,
-  );
+  const [stateScope, setStateScope] = useState("guest");
   const [isSending, setIsSending] = useState(false);
-  const [storageError, setStorageError] = useState<string | null>(
-    initialState.storageError,
-  );
-  const [storageAvailable, setStorageAvailable] = useState(
-    initialState.storageAvailable,
-  );
+  const [storageError, setStorageError] = useState<string | null>(null);
+  const [storageAvailable, setStorageAvailable] = useState(true);
   const [pendingReply, setPendingReply] = useState<PendingReply | null>(null);
   const [sendError, setSendError] = useState<string | null>(null);
   const sendingRef = useRef(false);
 
+  const isHydrated =
+    sessionScope === "guest" ||
+    (sessionScope !== null && stateScope === sessionScope);
+  const scopedConversations = useMemo(
+    () =>
+      sessionScope !== null && stateScope === sessionScope
+        ? conversations
+        : [],
+    [conversations, sessionScope, stateScope],
+  );
+  const scopedActiveConversationId =
+    sessionScope !== null && stateScope === sessionScope
+      ? activeConversationId
+      : null;
+
   useEffect(() => {
-    if (!isHydrated || !storageAvailable) return;
+    if (!user) return;
+    let active = true;
+    void verifySession().then((verifiedUser) => {
+      if (!active || !verifiedUser || verifiedUser.id !== user.id) return;
+      try {
+        const store = loadConversationStore(verifiedUser.id);
+        setConversations(orderByRecent(store.conversations));
+        setActiveConversationId(store.activeConversationId);
+        setStorageAvailable(true);
+        setStorageError(null);
+      } catch (error) {
+        setConversations([]);
+        setActiveConversationId(null);
+        setStorageAvailable(false);
+        setStorageError(
+          error instanceof Error
+            ? error.message
+            : "L’historique du compte n’a pas pu être lu.",
+        );
+      }
+      setStateScope(sessionScope ?? "");
+      setPendingReply(null);
+      setSendError(null);
+    });
+    return () => {
+      active = false;
+    };
+  }, [sessionScope, user]);
+
+  useEffect(() => {
+    if (
+      !user ||
+      sessionScope === null ||
+      stateScope !== sessionScope ||
+      !storageAvailable
+    ) {
+      return;
+    }
     try {
-      saveConversationStore({ conversations, activeConversationId });
+      saveConversationStore(user.id, { conversations, activeConversationId });
     } catch {
       const timeout = window.setTimeout(() => {
         setStorageAvailable(false);
@@ -146,9 +157,17 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
       }, 0);
       return () => window.clearTimeout(timeout);
     }
-  }, [activeConversationId, conversations, isHydrated, storageAvailable]);
+  }, [
+    activeConversationId,
+    conversations,
+    sessionScope,
+    stateScope,
+    storageAvailable,
+    user,
+  ]);
 
   const createConversation = useCallback(() => {
+    if (!isHydrated || sessionScope === null) return "";
     const now = new Date().toISOString();
     const conversation: Conversation = {
       id: crypto.randomUUID(),
@@ -157,39 +176,52 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
       createdAt: now,
       updatedAt: now,
     };
-    setConversations((current) => orderByRecent([conversation, ...current]));
+    setStateScope(sessionScope);
+    setConversations((current) =>
+      orderByRecent([
+        conversation,
+        ...(stateScope === sessionScope ? current : []),
+      ]),
+    );
     setActiveConversationId(conversation.id);
     setPendingReply(null);
     setSendError(null);
     return conversation.id;
-  }, []);
+  }, [isHydrated, sessionScope, stateScope]);
 
   const selectConversation = useCallback((id: string) => {
+    if (!scopedConversations.some((conversation) => conversation.id === id)) {
+      return;
+    }
     setActiveConversationId(id);
     setPendingReply(null);
     setSendError(null);
-  }, []);
+  }, [scopedConversations]);
 
   const renameConversation = useCallback((id: string, title: string) => {
+    if (!isHydrated || sessionScope === null) return;
     const normalizedTitle = title.trim().slice(0, 80);
     if (!normalizedTitle) return;
     const now = new Date().toISOString();
+    setStateScope(sessionScope);
     setConversations((current) =>
       orderByRecent(
-        current.map((conversation) =>
+        (stateScope === sessionScope ? current : []).map((conversation) =>
           conversation.id === id
             ? { ...conversation, title: normalizedTitle, updatedAt: now }
             : conversation,
         ),
       ),
     );
-  }, []);
+  }, [isHydrated, sessionScope, stateScope]);
 
   const deleteConversation = useCallback(
     (id: string) => {
-      const remaining = conversations.filter(
+      if (!isHydrated || sessionScope === null) return;
+      const remaining = scopedConversations.filter(
         (conversation) => conversation.id !== id,
       );
+      setStateScope(sessionScope);
       setConversations(remaining);
       if (activeConversationId === id) {
         setActiveConversationId(remaining[0]?.id ?? null);
@@ -199,7 +231,13 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
         setSendError(null);
       }
     },
-    [activeConversationId, conversations, pendingReply],
+    [
+      activeConversationId,
+      isHydrated,
+      pendingReply,
+      scopedConversations,
+      sessionScope,
+    ],
   );
 
   const requestReply = useCallback(async (pending: PendingReply) => {
@@ -210,7 +248,10 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
     setSendError(null);
 
     try {
-      const response = await getAssistantService().replyTo(pending.content);
+      const response = await getAssistantService().replyTo(
+        pending.content,
+        pending.history,
+      );
       const message = createMessage(
         "assistant",
         response.content,
@@ -249,13 +290,35 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
   const sendMessage = useCallback(
     async (rawContent: string) => {
       const content = rawContent.trim();
-      if (!content || sendingRef.current) return false;
+      if (
+        !content ||
+        sendingRef.current ||
+        !isHydrated ||
+        sessionScope === null
+      ) {
+        return false;
+      }
 
       const now = new Date().toISOString();
-      const conversationId = activeConversationId ?? crypto.randomUUID();
+      const conversationId =
+        scopedActiveConversationId ?? crypto.randomUUID();
+      const history: ConversationHistoryMessage[] = (
+        scopedConversations.find(
+          (conversation) => conversation.id === conversationId,
+        )?.messages ?? []
+      )
+        .slice(-20)
+        .flatMap((message) =>
+          message.role === "user" || message.role === "assistant"
+            ? [{ role: message.role, content: message.content }]
+            : [],
+        );
       const userMessage = createMessage("user", content);
+      setStateScope(sessionScope);
       setConversations((current) => {
-        const existing = current.find(
+        const currentConversations =
+          stateScope === sessionScope ? current : [];
+        const existing = currentConversations.find(
           (conversation) => conversation.id === conversationId,
         );
         const conversation: Conversation = existing ?? {
@@ -277,13 +340,20 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
         };
         return orderByRecent([
           updated,
-          ...current.filter((item) => item.id !== conversationId),
+          ...currentConversations.filter((item) => item.id !== conversationId),
         ]);
       });
       setActiveConversationId(conversationId);
-      return requestReply({ conversationId, content });
+      return requestReply({ conversationId, content, history });
     },
-    [activeConversationId, requestReply],
+    [
+      isHydrated,
+      requestReply,
+      scopedConversations,
+      scopedActiveConversationId,
+      sessionScope,
+      stateScope,
+    ],
   );
 
   const retryLastMessage = useCallback(() => {
@@ -291,20 +361,22 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
     return requestReply(pendingReply);
   }, [pendingReply, requestReply]);
 
-  const activeConversation = conversations.find(
-    (conversation) => conversation.id === activeConversationId,
+  const visibleStorageError =
+    user && sessionScope === stateScope ? storageError : null;
+  const activeConversation = scopedConversations.find(
+    (conversation) => conversation.id === scopedActiveConversationId,
   );
   const visibleSendError =
     pendingReply?.conversationId === activeConversationId ? sendError : null;
 
   const value = useMemo<ConversationContextValue>(
     () => ({
-      conversations,
+      conversations: user ? scopedConversations : [],
       activeConversation,
-      activeConversationId,
+      activeConversationId: scopedActiveConversationId,
       isHydrated,
       isSending,
-      storageError,
+      storageError: visibleStorageError,
       sendError: visibleSendError,
       createConversation,
       selectConversation,
@@ -315,8 +387,8 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
     }),
     [
       activeConversation,
-      activeConversationId,
-      conversations,
+      scopedConversations,
+      scopedActiveConversationId,
       createConversation,
       deleteConversation,
       isHydrated,
@@ -326,7 +398,8 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
       selectConversation,
       visibleSendError,
       sendMessage,
-      storageError,
+      user,
+      visibleStorageError,
     ],
   );
 

@@ -1,12 +1,25 @@
 """Application settings loaded from the process environment or a local .env."""
 
 from functools import lru_cache
+from pathlib import Path
 from urllib.parse import urlsplit
 
 from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy.engine import make_url
 from sqlalchemy.exc import ArgumentError
+
+
+ALLOWED_PG_DRIVERS = {"postgresql", "postgres", "postgresql+psycopg"}
+ALLOWED_LLM_PROVIDERS = {"mock", "agents", "ollama"}
+_ENV_FILE = Path(__file__).resolve().parents[2] / ".env"
+_DEFAULT_MEMORY_STORE_PATH = _ENV_FILE.parent / ".smartcampus_memory_users.json"
+
+
+
+def _replace_scheme(url: str, scheme: str) -> str:
+    prefix, sep, rest = url.partition("://")
+    return f"{scheme}{sep}{rest}" if sep else url
 
 
 class Settings(BaseSettings):
@@ -16,11 +29,27 @@ class Settings(BaseSettings):
     database_url: str = "postgresql+psycopg://smartcampus:change-me-local@127.0.0.1:55432/smartcampus"
     log_level: str = "INFO"
     cors_origins: str = ""
-    llm_timeout_seconds: float = Field(default=30.0, gt=0, le=120)
-    agents_base_url: str = "http://agents:8001"
-    llm_provider: str = "mock"
+    jwt_secret_key: str = Field(default="", repr=False)
+    jwt_algorithm: str = "HS256"
+    access_token_expire_minutes: int = 60
+    auth_user_store: str = "postgres"
+    smartcampus_memory_store_path: Path = _DEFAULT_MEMORY_STORE_PATH
+    smartcampus_demo_admin_password: str = Field(default="", repr=False)
+    frontend_base_url: str = "http://localhost:3000"
+    password_reset_expire_minutes: int = 30
+    smtp_host: str = ""
+    smtp_port: int = 587
+    smtp_username: str = ""
+    smtp_password: str = Field(default="", repr=False)
+    smtp_from_email: str = "no-reply@smartcampus.local"
+    smtp_use_tls: bool = True
+    llm_timeout_seconds: float = Field(default=90.0, gt=0, le=180)
+    agents_base_url: str = "http://127.0.0.1:8001"
+    ollama_base_url: str = "http://127.0.0.1:11434"
+    ollama_model: str = "mistral:instruct"
+    llm_provider: str = "ollama"
     model_config = SettingsConfigDict(
-        env_file=".env",
+        env_file=str(_ENV_FILE),
         env_file_encoding="utf-8",
         extra="ignore",
         hide_input_in_errors=True,
@@ -35,12 +64,56 @@ class Settings(BaseSettings):
         except (ArgumentError, ValueError):
             raise ValueError("DATABASE_URL must be a valid PostgreSQL URL") from None
 
-        if url.drivername != "postgresql+psycopg" or not url.host or not url.database:
+        if url.drivername not in ALLOWED_PG_DRIVERS or not url.host or not url.database:
             raise ValueError("DATABASE_URL must identify a PostgreSQL database using psycopg")
 
         if url.host.lower() in {"localhost", "127.0.0.1", "::1"} and port in (None, 5432):
             raise ValueError("Local DATABASE_URL must not use port 5432, reserved for PostgreSQL Odoo")
         return value
+
+    @field_validator("llm_provider")
+    @classmethod
+    def validate_llm_provider(cls, value: str) -> str:
+        normalized = value.strip().lower()
+        if normalized not in ALLOWED_LLM_PROVIDERS:
+            raise ValueError("LLM_PROVIDER must be 'mock', 'agents', or 'ollama'")
+        return normalized
+
+    @field_validator("jwt_secret_key")
+    @classmethod
+    def validate_jwt_secret_key(cls, value: str) -> str:
+        if value and len(value) < 32:
+            raise ValueError("JWT_SECRET_KEY must contain at least 32 characters")
+        return value
+
+    @field_validator("jwt_algorithm")
+    @classmethod
+    def validate_jwt_algorithm(cls, value: str) -> str:
+        if value not in {"HS256", "HS384", "HS512"}:
+            raise ValueError("JWT_ALGORITHM must be HS256, HS384 or HS512")
+        return value
+
+    @field_validator("access_token_expire_minutes")
+    @classmethod
+    def validate_token_lifetime(cls, value: int) -> int:
+        if not 1 <= value <= 1440:
+            raise ValueError("ACCESS_TOKEN_EXPIRE_MINUTES must be between 1 and 1440")
+        return value
+
+    @field_validator("password_reset_expire_minutes")
+    @classmethod
+    def validate_reset_lifetime(cls, value: int) -> int:
+        if not 5 <= value <= 1440:
+            raise ValueError("PASSWORD_RESET_EXPIRE_MINUTES must be between 5 and 1440")
+        return value
+
+    @field_validator("auth_user_store")
+    @classmethod
+    def validate_auth_user_store(cls, value: str) -> str:
+        normalized = value.strip().lower()
+        if normalized not in {"postgres", "memory"}:
+            raise ValueError("AUTH_USER_STORE must be 'postgres' or 'memory'")
+        return normalized
 
     @field_validator("cors_origins")
     @classmethod
@@ -67,8 +140,23 @@ class Settings(BaseSettings):
         return ",".join(dict.fromkeys(origins))
 
     @property
+    def sqlalchemy_database_url(self) -> str:
+        """URL normalisée pour SQLAlchemy + psycopg."""
+        return _replace_scheme(self.database_url, "postgresql+psycopg")
+
+    @property
+    def psycopg_database_url(self) -> str:
+        """URL normalisée pour les connexions psycopg directes."""
+        return _replace_scheme(self.database_url, "postgresql")
+
+    @property
     def allowed_origins(self) -> list[str]:
-        return [origin for origin in self.cors_origins.split(",") if origin]
+        origins = [origin for origin in self.cors_origins.split(",") if origin]
+        if origins:
+            return origins
+        if self.environment.lower() == "development":
+            return ["http://localhost:3000", "http://127.0.0.1:3000"]
+        return []
 
 
 @lru_cache

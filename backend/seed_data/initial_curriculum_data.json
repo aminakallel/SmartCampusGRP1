@@ -1,0 +1,210 @@
+{
+  "_metadata": {
+    "task": "SA-18",
+    "purpose": "Exemple représentatif et entièrement fictif de structure pédagogique pour les deux établissements du jeu SA-18.",
+    "status": "demo_only_not_official",
+    "notes": [
+      "Tous les intitulés de spécialités, programmes, semestres, modules et matières de ce fichier sont des exemples fictifs de démonstration.",
+      "Les deux formations référencées sont les codes de démonstration existants de initial_data.json; elles ne représentent pas des diplômes officiels IIT ou ISB.",
+      "Aucun crédit n'est fourni car aucune valeur de crédit officielle n'est attribuée à ces exemples.",
+      "Les matières sont propres à chaque exemple et ne sont pas transférées entre formations."
+    ],
+    "required_before_official_data": [
+      "Remplacer les références de formation fictives par les codes SA-12 validés du catalogue du projet.",
+      "Obtenir des plans d'études autorisés, versionnés et vérifiables pour chaque spécialité retenue.",
+      "Faire confirmer par l'équipe la hiérarchie formation/parcours/spécialité avant de charger des données officielles."
+    ]
+  },
+  "specialites": [
+    {
+      "seed_key": "sa18-demo-iit-info-specialite",
+      "formation_code_ref": "DEMO-IIT-INFO-LIC",
+      "code": "DEMO-INFO",
+      "libelle": "Informatique — exemple de démonstration (non officiel)",
+      "origine_donnee": "DEMO",
+      "source_reference": "Exemple fictif SA-18; aucune source académique officielle",
+      "source_url": null
+    },
+    {
+      "seed_key": "sa18-demo-isb-gestion-specialite",
+      "formation_code_ref": "DEMO-ISB-GEST-LIC",
+      "code": "DEMO-GESTION",
+      "libelle": "Gestion — exemple de démonstration (non officiel)",
+      "origine_donnee": "DEMO",
+      "source_reference": "Exemple fictif SA-18; aucune source académique officielle",
+      "source_url": null
+    }
+  ],
+  "programmes_pedagogiques": [
+    {
+      "seed_key": "sa18-demo-iit-info-plan",
+      "formation_code_ref": "DEMO-IIT-INFO-LIC",
+      "specialite_seed_key_ref": "sa18-demo-iit-info-specialite",
+      "code_programme": "DEMO-IIT-INFO-PLAN",
+      "intitule": "Plan pédagogique de démonstration — informatique",
+      "annee_academique": null,
+      "origine_donnee": "DEMO",
+      "source_reference": "Structure fictive SA-18, sans valeur académique officielle",
+      "source_url": null,
+      "semestres": [
+        {
+          "seed_key": "sa18-demo-iit-info-s1",
+          "numero": 1,
+          "intitule": "Semestre 1 — démonstration",
+          "origine_donnee": "DEMO",
+          "source_reference": "Exemple fictif SA-18; aucune source académique officielle",
+          "source_url": null,
+          "modules": [
+            {
+              "seed_key": "sa18-demo-iit-info-s1-m1",
+              "code": "DEMO-ALGO",
+              "intitule": "Bases algorithmiques — démonstration",
+              "ordre": 1,
+              "origine_donnee": "DEMO",
+              "source_reference": "Exemple fictif SA-18; aucune source académique officielle",
+              "source_url": null,
+              "matieres": [
+                {
+                  "seed_key": "sa18-demo-iit-info-s1-c1",
+                  "code": "DEMO-ALGO-01",
+                  "intitule": "Logique et algorithmique (exemple fictif)",
+                  "description": null,
+                  "credits": null,
+                  "origine_donnee": "DEMO",
+                  "source_reference": "Exemple fictif SA-18; aucun crédit officiel",
+                  "source_url": null
+                },
+                {
+                  "seed_key": "sa18-demo-iit-info-s1-c2",
+                  "code": "DEMO-PROG-01",
+                  "intitule": "Initiation à la programmation (exemple fictif)",
+                  "description": null,
+                  "credits": null,
+                  "origine_donnee": "DEMO",
+                  "source_reference": "Exemple fictif SA-18; aucun crédit officiel",
+                  "source_url": null
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "seed_key": "sa18-demo-iit-info-s2",
+          "numero": 2,
+          "intitule": "Semestre 2 — démonstration",
+          "origine_donnee": "DEMO",
+          "source_reference": "Exemple fictif SA-18; aucune source académique officielle",
+          "source_url": null,
+          "modules": [
+            {
+              "seed_key": "sa18-demo-iit-info-s2-m1",
+              "code": "DEMO-DATA",
+              "intitule": "Données — démonstration",
+              "ordre": 1,
+              "origine_donnee": "DEMO",
+              "source_reference": "Exemple fictif SA-18; aucune source académique officielle",
+              "source_url": null,
+              "matieres": [
+                {
+                  "seed_key": "sa18-demo-iit-info-s2-c1",
+                  "code": "DEMO-DATA-01",
+                  "intitule": "Modélisation des données (exemple fictif)",
+                  "description": null,
+                  "credits": null,
+                  "origine_donnee": "DEMO",
+                  "source_reference": "Exemple fictif SA-18; aucun crédit officiel",
+                  "source_url": null
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "seed_key": "sa18-demo-isb-gestion-plan",
+      "formation_code_ref": "DEMO-ISB-GEST-LIC",
+      "specialite_seed_key_ref": "sa18-demo-isb-gestion-specialite",
+      "code_programme": "DEMO-ISB-GEST-PLAN",
+      "intitule": "Plan pédagogique de démonstration — gestion",
+      "annee_academique": null,
+      "origine_donnee": "DEMO",
+      "source_reference": "Structure fictive SA-18, sans valeur académique officielle",
+      "source_url": null,
+      "semestres": [
+        {
+          "seed_key": "sa18-demo-isb-gestion-s1",
+          "numero": 1,
+          "intitule": "Semestre 1 — démonstration",
+          "origine_donnee": "DEMO",
+          "source_reference": "Exemple fictif SA-18; aucune source académique officielle",
+          "source_url": null,
+          "modules": [
+            {
+              "seed_key": "sa18-demo-isb-gestion-s1-m1",
+              "code": "DEMO-ORG",
+              "intitule": "Organisation — démonstration",
+              "ordre": 1,
+              "origine_donnee": "DEMO",
+              "source_reference": "Exemple fictif SA-18; aucune source académique officielle",
+              "source_url": null,
+              "matieres": [
+                {
+                  "seed_key": "sa18-demo-isb-gestion-s1-c1",
+                  "code": "DEMO-ORG-01",
+                  "intitule": "Découverte des organisations (exemple fictif)",
+                  "description": null,
+                  "credits": null,
+                  "origine_donnee": "DEMO",
+                  "source_reference": "Exemple fictif SA-18; aucun crédit officiel",
+                  "source_url": null
+                },
+                {
+                  "seed_key": "sa18-demo-isb-gestion-s1-c2",
+                  "code": "DEMO-COMPTA-01",
+                  "intitule": "Notions comptables (exemple fictif)",
+                  "description": null,
+                  "credits": null,
+                  "origine_donnee": "DEMO",
+                  "source_reference": "Exemple fictif SA-18; aucun crédit officiel",
+                  "source_url": null
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "seed_key": "sa18-demo-isb-gestion-s2",
+          "numero": 2,
+          "intitule": "Semestre 2 — démonstration",
+          "origine_donnee": "DEMO",
+          "source_reference": "Exemple fictif SA-18; aucune source académique officielle",
+          "source_url": null,
+          "modules": [
+            {
+              "seed_key": "sa18-demo-isb-gestion-s2-m1",
+              "code": "DEMO-MARKETING",
+              "intitule": "Marchés — démonstration",
+              "ordre": 1,
+              "origine_donnee": "DEMO",
+              "source_reference": "Exemple fictif SA-18; aucune source académique officielle",
+              "source_url": null,
+              "matieres": [
+                {
+                  "seed_key": "sa18-demo-isb-gestion-s2-c1",
+                  "code": "DEMO-MKT-01",
+                  "intitule": "Introduction aux marchés (exemple fictif)",
+                  "description": null,
+                  "credits": null,
+                  "origine_donnee": "DEMO",
+                  "source_reference": "Exemple fictif SA-18; aucun crédit officiel",
+                  "source_url": null
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

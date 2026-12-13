@@ -23,6 +23,10 @@
 # misc
 .DS_Store
 *.pem
+<<<<<<< HEAD:frontend/.gitignore
+/AGENTS.md
+=======
+>>>>>>> origin/roua:smartcampus-frontend/.gitignore
 
 # debug
 npm-debug.log*

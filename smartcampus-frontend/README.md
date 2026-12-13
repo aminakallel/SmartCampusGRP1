@@ -1,129 +1,97 @@
-HEAD
 # SmartCampus AI — Frontend
 
-Interface d’orientation universitaire **SmartCampus AI**. L’application présente
-les formations de l’**IIT** et de l’**ISB**, un assistant de démonstration, un
-historique de conversations local et l’espace équipe.
+Interface Next.js de SmartCampus AI pour présenter les formations de l’IIT et de l’ISB, proposer un assistant d’orientation et donner accès aux espaces candidat et administrateur.
 
-> Tâche SA-8 — Initialiser le Frontend (Next.js).
+## Technologies et prérequis
 
-## Stack
+- Next.js 16 avec App Router
+- React 19 et TypeScript
+- Tailwind CSS 4
+- Node.js 20.9 ou supérieur et npm
 
-- **Next.js 16** (App Router, Turbopack)
-- **React 19** + **TypeScript**
-- **Tailwind CSS 4**
+## Installation et démarrage
 
-## Prérequis
+Depuis ce dossier :
 
-- **Node.js 20.9 ou supérieur** — vérifier avec `node -v`
-- **npm** (fourni avec Node.js)
-
-## Installation
-
-```bash
-npm install
-```
-
-## Lancement en développement
-
-```bash
+~~~bash
+npm ci
 npm run dev
-```
+~~~
 
-Puis ouvrir [http://localhost:3000](http://localhost:3000) dans le navigateur.
-La page se met à jour automatiquement à chaque modification.
+Ouvrez http://localhost:3000. npm ci installe les versions fixées dans package-lock.json.
 
-## Configuration
+## Configuration API
 
-L’application publique et l’assistant fonctionnent sans connexion au Backend.
-Les variables API restent documentées pour une étape de raccordement ultérieure ;
-elles ne sont pas utilisées par les pages publiques de cette version. Copier le
-fichier d’exemple pour configurer le lien externe de préinscription, si nécessaire :
+La configuration est lue depuis les variables d’environnement préfixées par NEXT_PUBLIC_, qui sont incluses dans le code navigateur. N’y placez jamais de secret.
 
-```bash
-copy .env.example .env.local
-```
+Le dépôt fournit .env.example. Avant de créer .env.local, vérifiez qu’il n’existe pas déjà afin de préserver une configuration locale. Sous Ubuntu/WSL :
 
-| Variable                         | Rôle                                                                | Valeur par défaut |
-| -------------------------------- | ------------------------------------------------------------------- | ----------------- |
-| `NEXT_PUBLIC_API_BASE_URL`       | Réservée au futur raccordement de l’API.                            | vide              |
-| `NEXT_PUBLIC_USE_MOCK_API`       | Configuration de compatibilité du service catalogue existant.      | vide              |
-| `NEXT_PUBLIC_PREINSCRIPTION_URL` | Lien externe du formulaire de préinscription de la faculté.         | vide              |
+~~~bash
+if [ ! -e .env.local ]; then cp .env.example .env.local; fi
+~~~
 
-> Le bouton « Se préinscrire » est masqué tant que `NEXT_PUBLIC_PREINSCRIPTION_URL`
-> est vide (aucun lien mort n’est affiché).
+| Variable | Fonction | Valeur d’exemple |
+|---|---|---|
+| NEXT_PUBLIC_API_BASE_URL | URL de base du Backend FastAPI | http://localhost:8000 |
+| NEXT_PUBLIC_USE_MOCK_API | Force le mode mock avec true; si elle est vide, le mode dépend de l’URL API | vide |
+| NEXT_PUBLIC_PREINSCRIPTION_URL | Destination externe du formulaire de préinscription | https://nau.tn/ |
 
-**Fonctionnement de cette étape :** les pages publiques et l’assistant utilisent les
-données locales de démonstration (`lib/mock-data.ts`). L’historique est conservé
-dans le stockage local du navigateur. Les conversations ne sont pas synchronisées
-avec le Backend ; aucune connexion au Backend n’est utilisée par l’interface publique.
-La couche de services pourra être remplacée lors de l’étape de raccordement.
+Quand NEXT_PUBLIC_API_BASE_URL est vide, le Frontend utilise les données locales de démonstration. Quand l’API est configurée et que le mode mock n’est pas forcé, les services appellent le Backend. Le catalogue utilise les routes /api/v1/catalogue/programmes; l’assistant envoie ses messages à /api/v1/conversation/message. L’authentification utilise les routes /api/v1/auth.
 
-> Les variables exposées au navigateur doivent obligatoirement être préfixées par
-> `NEXT_PUBLIC_`.
+Pour les requêtes depuis le navigateur, configurez le Backend pour autoriser l’origine locale http://localhost:3000 dans CORS_ORIGINS.
 
-## Structure du projet
+Le bouton de préinscription utilise l’URL externe configurée. Ce site externe ne fait pas partie de SmartCampus et ne reçoit pas le jeton d’authentification SmartCampus.
 
-```
-app/                         Routes et pages (App Router)
-  layout.tsx                 Layout racine (navigation applicative + métadonnées)
-  page.tsx                   Page d’accueil avec la photo locale du campus
-  chat/                      Assistant IA pleine page
-  formations/                Catalogues IIT et ISB
-  conditions-admission/      Informations et liens institutionnels
-  a-propos/                  Présentation de la plateforme
-  dashboard/                 Espace admissions (responsables)
-  not-found.tsx              Page 404
-components/
-  layout/                    Barre latérale et shell de l’application
-  site/                      Composants communs du site
-  ui/                        Composants communs (Button, Card, Badge, Container...)
-  chat/                      Interface de chat et cartes de formations
-  providers/                 Thème, langue et conversations locales
-lib/
-  config.ts                  Configuration (API, préinscription, mode mock)
-  api-client.ts              Client HTTP générique vers le backend
-  services/catalogue.ts      Services de consultation du catalogue
-  assistant.ts               Réponses simulées du chat (mode mock)
-  mock-data.ts               Données de démonstration
-  conversations/             Modèle et persistance navigateur de l’historique
-  services/assistant.ts      Adaptateur local de réponses (remplaçable par l’API)
-  navigation.ts              Éléments de navigation
-  cn.ts                      Utilitaire de classes CSS
-types/                       Types métier partagés (Programme, ChatMessage...)
-```
+## Routes de l’application
 
-## Routes disponibles
+| Route | Fonction |
+|---|---|
+| / | Accueil |
+| /chat | Assistant |
+| /formations/iit | Catalogue IIT |
+| /formations/isb | Catalogue ISB |
+| /conditions-admission | Informations d’admission |
+| /a-propos | Présentation du projet |
+| /inscription | Création d’un compte candidat |
+| /connexion | Connexion |
+| /mot-de-passe-oublie | Demande de réinitialisation du mot de passe |
+| /reinitialiser-mot-de-passe | Réinitialisation du mot de passe |
+| /preinscription | Parcours de préinscription |
+| /admin | Redirection selon le rôle connecté |
+| /dashboard | Espace administrateur |
+| /dashboard/admin | Administration des comptes |
+| /dashboard/formations | Gestion des formations |
+| /dashboard/journal | Journal du tableau de bord |
 
-| Route        | Description                                    |
-| ------------ | ---------------------------------------------- |
-| `/`                       | Accueil et présentation des établissements |
-| `/chat`                   | Assistant IA et historique local          |
-| `/formations/iit`         | Catalogue de l’IIT                        |
-| `/formations/isb`         | Catalogue de l’ISB                        |
-| `/conditions-admission`   | Informations d’admission                  |
-| `/a-propos`               | À propos de SmartCampus AI                |
-| `/dashboard`              | Espace admissions (responsables)          |
+L’inscription publique crée un compte candidat; elle ne permet pas de créer un administrateur. Les protections de rôle doivent aussi être appliquées par le Backend.
 
-La préinscription n'est plus une route interne : elle pointe vers le formulaire
-externe de la faculté via `NEXT_PUBLIC_PREINSCRIPTION_URL`.
+Les comptes de démonstration éventuels sont fictifs, destinés au développement local et visibles dans le code client. Ils ne constituent pas une authentification sûre; n’utilisez aucun identifiant réel et ne réutilisez jamais ces comptes en production.
 
-## Scripts
+La récupération du mot de passe nécessite un serveur SMTP configuré côté Backend. Le formulaire externe de préinscription ne fait pas partie de SmartCampus et ne reçoit pas le jeton SmartCampus.
 
-| Commande        | Description                                  |
-| --------------- | -------------------------------------------- |
-| `npm run dev`   | Démarre le serveur de développement           |
-| `npm run build` | Compile l'application pour la production      |
-| `npm start`     | Démarre le serveur de production              |
-| `npm run lint`  | Analyse statique du code (ESLint)             |
+## Scripts disponibles
 
-## Notes
+| Commande | Fonction |
+|---|---|
+| npm run dev | Serveur de développement |
+| npm run build | Build de production avec Webpack |
+| npm start | Serveur de production |
+| npm run lint | Vérification ESLint |
 
-- Les réponses de l’assistant utilisent des **données mockées** (`lib/mock-data.ts`).
-  Le service API sera raccordé ultérieurement, sans changer l’interface de chat.
-- Le catalogue public et l’assistant utilisent les formations de
-  `lib/mock-data.ts`. Les conditions et débouchés absents des mocks sont indiqués
-  comme non renseignés, plutôt que présentés comme des faits.
-- L’image du campus fournie avec le projet est publiée dans
-  `public/images/campus-iit-isb.webp` et affichée uniquement sur l’accueil.
-- L'interface est **responsive** et prend en charge le thème clair et sombre.
+## Structure principale
+
+~~~text
+app/                 Pages App Router et routes de l’application
+components/          Composants de mise en page, chat et interface
+lib/                 Configuration, clients API, services et données de démonstration
+public/              Images et ressources statiques
+types/               Types partagés
+~~~
+
+## Comportement de démonstration
+
+Le catalogue et l’assistant peuvent utiliser les données locales de lib/mock-data.ts. En mode API, les services interrogent le Backend configuré. Les contenus de démonstration ne sont pas tous des informations officielles; les conditions ou débouchés absents des données sont à vérifier auprès de l’établissement concerné.
+
+L’historique de conversation dispose de composants de stockage dans le navigateur; sa persistance côté serveur dépend du mode et des routes Backend utilisées. L’image du campus publiée dans public/images/campus-iit-isb.webp est utilisée par l’interface. L’application est responsive et propose des thèmes clair et sombre.
+
+L’interface inclut les catalogues IIT/ISB, le chat, les pages d’information et les écrans candidat/admin. La disponibilité réelle de chaque opération dépend des routes et des services Backend correspondants.

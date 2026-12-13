@@ -18,7 +18,7 @@ export const fr: Translation = {
     theme: "Changer de thème",
     themeLight: "Thème clair",
     themeDark: "Thème sombre",
-    preinscriptionCta: "Se préinscrire",
+    preinscriptionCta: "S’inscrire",
     opensOnFacultySite: "(s’ouvre sur le site de la faculté)",
   },
   footer: {

@@ -46,7 +46,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       className={`${plex.variable} ${plexAr.variable} h-full antialiased`}
     >
       <body className="flex min-h-full flex-col bg-surface font-sans text-ink antialiased">
-        <Script id="theme-init" strategy="beforeInteractive">
+        <Script id="theme-init" strategy="afterInteractive">
           {themeInitScript}
         </Script>
         <Providers>

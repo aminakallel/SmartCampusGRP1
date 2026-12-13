@@ -1,1 +1,1 @@
-
+"""SmartCampus backend package."""

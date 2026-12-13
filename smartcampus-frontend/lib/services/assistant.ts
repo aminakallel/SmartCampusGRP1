@@ -1,7 +1,14 @@
 import {
   buildMockReply,
   type AssistantReply,
+  type ReplyIntent,
 } from "@/lib/assistant";
+import { apiConfig } from "@/lib/config";
+import { MOCK_PROGRAMMES } from "@/lib/mock-data";
+import {
+  type ConversationHistoryMessage,
+  sendConversationMessage,
+} from "@/lib/services/chat";
 
 export interface AssistantResponse {
   content: string;
@@ -9,12 +16,37 @@ export interface AssistantResponse {
 }
 
 export interface AssistantService {
-  replyTo(message: string): Promise<AssistantResponse>;
+  replyTo(
+    message: string,
+    history?: ConversationHistoryMessage[],
+  ): Promise<AssistantResponse>;
+}
+
+function normalizeText(value: string): string {
+  return value
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "");
+}
+
+function matchMentionedProgrammes(responseText: string, queryText: string) {
+  const normalizedResponse = normalizeText(responseText);
+  const mentioned = MOCK_PROGRAMMES.filter((programme) =>
+    normalizedResponse.includes(normalizeText(programme.nom)),
+  );
+  let intent: ReplyIntent = "formations";
+  const q = normalizeText(queryText);
+  if (q.includes("condition") || q.includes("prerequis") || q.includes("admission")) {
+    intent = "admission";
+  } else if (q.includes("debouche") || q.includes("metier") || q.includes("carriere")) {
+    intent = "prospects";
+  }
+  return { intent, programmes: mentioned };
 }
 
 const mockAssistantService: AssistantService = {
   async replyTo(message) {
-    await new Promise<void>((resolve) => window.setTimeout(resolve, 450));
+    await new Promise<void>((resolve) => window.setTimeout(resolve, 60));
 
     const reply = buildMockReply(message);
     if (reply.intent === "none") {
@@ -52,13 +84,23 @@ const mockAssistantService: AssistantService = {
     }
 
     return {
-      content:
-        "Voici les formations qui correspondent à votre question. Ces informations proviennent du catalogue local de démonstration et ne sont pas synchronisées avec le Backend.",
+      content: "Voici les formations qui correspondent à votre question :",
+      reply,
+    };
+  },
+};
+
+const apiAssistantService: AssistantService = {
+  async replyTo(message, history = []) {
+    const result = await sendConversationMessage(message, history);
+    const reply = matchMentionedProgrammes(result.response, message);
+    return {
+      content: result.response,
       reply,
     };
   },
 };
 
 export function getAssistantService(): AssistantService {
-  return mockAssistantService;
+  return apiConfig.useMock ? mockAssistantService : apiAssistantService;
 }

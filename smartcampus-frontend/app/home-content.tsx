@@ -5,6 +5,8 @@ import { buttonStyles } from "@/components/ui/button";
 import { Container } from "@/components/ui/container";
 import { Icon } from "@/components/ui/icons";
 import Footer from "@/components/site/Footer";
+import { PreinscriptionButton } from "@/components/auth/preinscription-button";
+import { CreateAccountLink } from "@/components/auth/create-account-link";
 import { MOCK_PROGRAMMES } from "@/lib/mock-data";
 import { ROUTES } from "@/lib/routes";
 
@@ -74,7 +76,7 @@ export default function HomeContent() {
               </p>
               <div className="mt-7 flex flex-wrap gap-3">
                 <Link
-                  href={ROUTES.chat}
+                  href={ROUTES.newChat}
                   className={buttonStyles("primary", "md")}
                 >
                   <Icon name="message" size={18} />
@@ -86,6 +88,8 @@ export default function HomeContent() {
                 >
                   Explorer les formations
                 </Link>
+                <CreateAccountLink size="md" />
+                <PreinscriptionButton />
               </div>
               <p className="mt-4 text-xs leading-5 text-muted">
                 L’assistant utilise des données locales de démonstration. Vos
@@ -170,7 +174,7 @@ export default function HomeContent() {
                 </p>
               </div>
               <Link
-                href={ROUTES.chat}
+                href={ROUTES.newChat}
                 className={buttonStyles("ghost", "sm", "shrink-0")}
               >
                 Demander conseil
@@ -232,7 +236,7 @@ export default function HomeContent() {
                 les métiers après chaque formation.
               </p>
               <Link
-                href={ROUTES.chat}
+                href={ROUTES.newChat}
                 className={buttonStyles("ghost", "sm", "mt-5")}
               >
                 Poser une question à l’assistant
@@ -253,7 +257,7 @@ export default function HomeContent() {
               </p>
             </div>
             <Link
-              href={ROUTES.chat}
+              href={ROUTES.newChat}
               className={buttonStyles(
                 "secondary",
                 "md",

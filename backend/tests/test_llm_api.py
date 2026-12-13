@@ -10,16 +10,20 @@ from app.llm.providers import LLMProvider
 from app.llm.router import get_llm_service
 from app.llm.service import LLMService
 from app.llm.agents_provider import AgentsServiceProvider
+from app.core.config import get_settings
 
 
 @pytest.fixture
-def client():
+def client(monkeypatch):
+    monkeypatch.setenv("LLM_PROVIDER", "mock")
+    get_settings.cache_clear()
     get_llm_service.cache_clear()
 
     with TestClient(app) as test_client:
         yield test_client
 
     get_llm_service.cache_clear()
+    get_settings.cache_clear()
 
 
 class SlowProvider(LLMProvider):
@@ -179,3 +183,41 @@ def test_agents_provider_error_through_llm_service():
 
     assert getattr(error.value, "status_code", None) == 502
     assert getattr(error.value, "code", None) == "LLM_PROVIDER_ERROR"
+
+
+def test_ollama_provider_success():
+    import json
+    from app.llm.ollama_provider import OllamaLLMProvider
+
+    def mock_response(request):
+        assert request.method == "POST"
+        assert request.url.path == "/api/chat"
+        body = json.loads(request.read())
+        assert body["model"] == "qwen2.5:1.5b"
+        assert body["stream"] is False
+        assert "nheb = je veux" in body["messages"][0]["content"]
+        assert body["messages"][-1] == {"role": "user", "content": "Bonjour"}
+        return httpx.Response(
+            200,
+            json={"message": {"role": "assistant", "content": "Marhba bik à l'IIT/ISB !"}},
+        )
+
+    provider = OllamaLLMProvider(
+        base_url="http://127.0.0.1:11434",
+        model="qwen2.5:1.5b",
+        transport=httpx.MockTransport(mock_response),
+    )
+
+    result = asyncio.run(provider.generate("Bonjour"))
+    assert result == "Marhba bik à l'IIT/ISB !"
+
+
+def test_ollama_provider_invalid_payload():
+    from app.llm.ollama_provider import OllamaLLMProvider
+
+    provider = OllamaLLMProvider(
+        transport=httpx.MockTransport(lambda _req: httpx.Response(200, json={"message": {}}))
+    )
+
+    with pytest.raises(ValueError, match="Invalid response from Ollama"):
+        asyncio.run(provider.generate("Bonjour"))

@@ -17,6 +17,7 @@ const useMockOverride = process.env.NEXT_PUBLIC_USE_MOCK_API;
 const rawPreinscriptionUrl = (
   process.env.NEXT_PUBLIC_PREINSCRIPTION_URL ?? ""
 ).trim();
+const defaultPreinscriptionUrl = "https://nau.tn/";
 
 export const apiConfig = {
   /** URL de base de l'API backend (chaîne vide si non configurée). */
@@ -35,8 +36,7 @@ export const appConfig = {
   tagline: "Orientation universitaire pour l’IIT et l’ISB",
   institution: "IIT & ISB",
   /**
-   * URL du formulaire de préinscription de la faculté (lien externe).
-   * Chaîne vide si non configurée : les boutons « Se préinscrire » sont masqués.
+   * URL externe d'inscription, configurable vers le formulaire officiel.
    */
-  preinscriptionUrl: rawPreinscriptionUrl,
+  preinscriptionUrl: rawPreinscriptionUrl || defaultPreinscriptionUrl,
 } as const;

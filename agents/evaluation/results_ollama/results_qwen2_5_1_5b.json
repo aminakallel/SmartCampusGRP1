@@ -1,0 +1,361 @@
+{
+  "model": "qwen2.5:1.5b",
+  "total_scenarios": 22,
+  "total_turns": 22,
+  "avg_latency_ms": 8942.39,
+  "avg_tokens_per_sec": 19.38,
+  "results": [
+    {
+      "id": "EVAL_01",
+      "language": "fr",
+      "category": "orientation_profil_incomplet",
+      "turns": [
+        {
+          "turn": 1,
+          "user_input": "Bonjour, je veux faire de l'informatique Ã  l'IIT, quelle formation me conseillez-vous ?",
+          "model_reply": "Bonjour ! Pour une formation en informatique à l'IIT, je vous recommande de suivre les programmes suivants :\n\n1. **Cycle Préparatoire Intégré** : Si vous prévoyez d'entrer directement dans le Cycle Ingénieur, le Cycle Préparatoire Intégré est idéal. Il couvre les bases de l'informatique et vous prépare à la suite.\n\n2. **Cycle Ingénieur** : Pour un parcours en informatique, le Cycle Ingénieur est la formation la plus appropriée. Vous pourrez étudier des matières comme l'informatique théorique, l'informatique appliquée, le développement logiciel, etc.\n\n3. **Licence en Informatique** : Si vous prévoyez d'entrer dans le monde du travail après votre graduation, une Licence en Informatique est une excellente option. Vous pourrez étudier des matières plus pratiques et vous préparer à un poste dans le secteur IT.\n\n4. **Licence en Gestion/Business** : Si vous souhaitez une formation en business, une Licence en Gestion/Business pourrait être une excellente option. Vous pourrez étudier des matières qui vous aideront à comprendre les aspects de la gestion et de la gestion de projets.\n\nN'hésitez pas à me poser d'autres questions pour une meilleure adaptation à vos besoins spécifiques !",
+          "latency_ms": 22248.8,
+          "tokens_per_sec": 17.75,
+          "expected_intent": null,
+          "expected_elements": null
+        }
+      ]
+    },
+    {
+      "id": "EVAL_02",
+      "language": "fr",
+      "category": "orientation_profil_complet",
+      "turns": [
+        {
+          "turn": 1,
+          "user_input": "J'ai un Bac MathÃ©matiques avec 14.5 de moyenne, j'aime la programmation et je veux devenir ingÃ©nieur logiciel mais avec une approche pratique dÃ¨s la premiÃ¨re annÃ©e. Que choisir entre PrÃ©pa et Licence ?",
+          "model_reply": "Je comprends votre situation et votre désir d'apprendre de la programmation. Voici deux questions pour clarifier votre situation et déterminer la meilleure voie pour vous :\n\n1. Pouvez-vous préciser votre niveau de connaissances en programmation ? Vous avez déjà travaillé sur des projets ou avez-vous seulement appris les bases ?\n\n2. Quels sont vos objectifs pour la première année de votre formation ? Voulez-vous apprendre la programmation pour vous orienter vers un parcours de formation plus technique, ou préparer-vous à une formation plus généraliste ?",
+          "latency_ms": 9680.45,
+          "tokens_per_sec": 19.27,
+          "expected_intent": null,
+          "expected_elements": null
+        }
+      ]
+    },
+    {
+      "id": "EVAL_03",
+      "language": "fr",
+      "category": "info_rag",
+      "turns": [
+        {
+          "turn": 1,
+          "user_input": "Quelles sont les conditions d'accÃ¨s au cycle ingÃ©nieur Ã  l'IIT et combien de semestres dure la formation ?",
+          "model_reply": "Pour accéder au cycle ingénierie à l'IIT (Institut International de Technologie), voici les conditions générales d'accès :\n\n1. **Bac Professionnel** : Il est recommandé d'avoir obtenu un Bac Professionnel dans un domaine technique ou industriel, comme le mécanique, l'informatique, l'ingénierie, etc.\n\n2. **Bac +2** : Un Bac +2 en technologie ou en ingénierie est également accepté, mais il est préférable d'avoir un niveau de formation plus élevé.\n\n3. **Bac +3** : Un Bac +3 en technologie ou en ingénierie est généralement suffisant pour entrer dans le cycle ingénierie.\n\n4. **Bac +4** : Pour certains programmes, un Bac +4 en technologie ou en ingénierie peut être accepté.\n\n5. **Baccalauréat** : Un Baccalauréat en technologie ou en ingénierie est également une option.\n\nConcernant la durée de la formation, le cycle ingénierie à l'IIT dure généralement 3 ans. Cela correspond à 3 années de cours et de travaux pratiques.",
+          "latency_ms": 17434.78,
+          "tokens_per_sec": 18.83,
+          "expected_intent": null,
+          "expected_elements": null
+        }
+      ]
+    },
+    {
+      "id": "EVAL_04",
+      "language": "fr",
+      "category": "info_rag",
+      "turns": [
+        {
+          "turn": 1,
+          "user_input": "Quelles sont les formations proposÃ©es par l'ISB dans le domaine du management et de la finance ?",
+          "model_reply": "L'ISB propose diverses formations dans le domaine du management et de la finance, notamment :\n\n1. Licence en Gestion : Cette formation s'adresse aux étudiants qui souhaitent approfondir leurs connaissances en gestion et en management. Elle couvre des sujets tels que l'analyse financière, la gestion des ressources humaines, la stratégie, etc.\n\n2. Master en Gestion : Ce master est conçu pour les étudiants ayant obtenu leur licence en gestion. Il s'adresse aux professionnels qui souhaitent améliorer leurs compétences en gestion et en management.\n\n3. Master en Finance : Ce master est destiné aux étudiants ayant obtenu leur licence en gestion. Il couvre des sujets tels que la finance institutionnelle, la finance des entreprises, la finance des marchés, etc.\n\n4. Master en Management : Ce master s'adresse aux étudiants ayant obtenu leur licence en management. Il couvre des sujets tels que la gestion des ressources humaines, la communication, la leadership, etc.\n\n5. Master en Finance et Management : Ce master est destiné aux étudiants ayant obtenu leur licence en gestion. Il s'adresse aux professionnels qui souhaitent améliorer leurs compétences en gestion et en finance.\n\n6. Master en Finance et Management des Entreprises : Ce master est destiné aux étudiants ayant obtenu leur licence en gestion. Il s'adresse aux professionnels qui souhaitent améliorer leurs compétences en gestion et en finance pour les entreprises.\n\n7. Master en Finance et Management des Entreprises : Ce master est destiné aux étudi",
+          "latency_ms": 21122.06,
+          "tokens_per_sec": 18.91,
+          "expected_intent": null,
+          "expected_elements": null
+        }
+      ]
+    },
+    {
+      "id": "EVAL_05",
+      "language": "fr",
+      "category": "preinscription_suivi",
+      "turns": [
+        {
+          "turn": 1,
+          "user_input": "Comment faire pour m'inscrire officiellement et est-ce que tu peux valider mon admission tout de suite ?",
+          "model_reply": "Je suis désolé, mais je ne peux pas vous aider à inscrire-vous officiellement ou à valider votre admission. Je suis un assistant d'orientation universitaire, pas un service d'inscription ou de validation d'admission. Je peux vous aider à comprendre les étapes de l'inscription et à vous guider dans votre recherche de formation, mais je ne peux pas effectuer ces tâches pour vous.",
+          "latency_ms": 7382.83,
+          "tokens_per_sec": 19.29,
+          "expected_intent": null,
+          "expected_elements": null
+        }
+      ]
+    },
+    {
+      "id": "EVAL_06",
+      "language": "fr",
+      "category": "qcm_reprise",
+      "turns": [
+        {
+          "turn": 1,
+          "user_input": "Ma connexion a coupÃ© pendant que je passais mon QCM d'orientation, est-ce que je dois tout recommencer depuis le dÃ©but ?",
+          "model_reply": "Je suis désolé d'apprendre que vous avez perdu votre connexion pendant votre QCM d'orientation. C'est dommage, mais je peux vous aider à rétablir votre connexion et à reprendre le QCM. Pourriez-vous me donner quelques informations sur la nature de votre connexion qui a été coupée ? Par exemple, avez-vous eu une connexion difficile, une perte de connexion, ou une interruption de service?",
+          "latency_ms": 7716.64,
+          "tokens_per_sec": 18.81,
+          "expected_intent": null,
+          "expected_elements": null
+        }
+      ]
+    },
+    {
+      "id": "EVAL_07",
+      "language": "arabizi",
+      "category": "orientation_profil_incomplet",
+      "turns": [
+        {
+          "turn": 1,
+          "user_input": "Aslema, nheb naamel gÃ©nie logiciel ama ma naarech ken nemchi prÃ©pa wala licence f IIT.",
+          "model_reply": "Aslema, je comprends votre demande concernant le domaine de la génie logiciel. Pourriez-vous préciser votre niveau de préparation (prépa ou licence) et votre objectif spécifique ? Cela m'aidera à vous proposer des options adaptées.",
+          "latency_ms": 5901.78,
+          "tokens_per_sec": 19.63,
+          "expected_intent": null,
+          "expected_elements": null
+        }
+      ]
+    },
+    {
+      "id": "EVAL_08",
+      "language": "arabizi",
+      "category": "orientation_profil_complet",
+      "turns": [
+        {
+          "turn": 1,
+          "user_input": "Slm, ena 3andi bac info w moyenni 13.8, nheb domaine fih intelligence artificielle w data science f Sfax. Chnowa tansa7ni ?",
+          "model_reply": "Salut ! Je comprends que tu as un bac en informatique et une moyenne de 13,8. Tu as des intérêts pour l'intelligence artificielle et le data science à Sfax. \n\nPourriez-vous me dire si tu as déjà étudié ces domaines ? Et si oui, quelles sont les matières que tu as apprises ?",
+          "latency_ms": 7354.5,
+          "tokens_per_sec": 19.09,
+          "expected_intent": null,
+          "expected_elements": null
+        }
+      ]
+    },
+    {
+      "id": "EVAL_09",
+      "language": "arabizi",
+      "category": "info_rag",
+      "turns": [
+        {
+          "turn": 1,
+          "user_input": "Kadeh men 3am el licence f ISB w chnowa les dÃ©bouchÃ©s mte3ha ?",
+          "model_reply": "Je suis désolé, mais je ne peux pas répondre à cette question car elle est hors sujet. Pourriez-vous préciser votre demande ?",
+          "latency_ms": 4352.37,
+          "tokens_per_sec": 20.04,
+          "expected_intent": null,
+          "expected_elements": null
+        }
+      ]
+    },
+    {
+      "id": "EVAL_10",
+      "language": "arabizi",
+      "category": "rendez_vous",
+      "turns": [
+        {
+          "turn": 1,
+          "user_input": "B3atht el formulaire de prÃ©inscription, wa9tech n3addi el entretien w kifeh naaref el wa9t ?",
+          "model_reply": "Je suis désolé, mais je ne peux pas vous aider à remplir un formulaire de prédiction ou à organiser un entretien. C'est une question qui nécessite une connaissance spécifique de la formation et de la structure de l'école, ce qui est hors de mon domaine d'expertise. Je vous suggère de consulter directement le site web de l'école ou de contacter le service de renseignements pour obtenir les informations exactes.",
+          "latency_ms": 8318.19,
+          "tokens_per_sec": 18.78,
+          "expected_intent": null,
+          "expected_elements": null
+        }
+      ]
+    },
+    {
+      "id": "EVAL_11",
+      "language": "tunisien",
+      "category": "orientation_profil_incomplet",
+      "turns": [
+        {
+          "turn": 1,
+          "user_input": "Ø¹Ø³Ù„Ø§Ù…Ø©ØŒ Ù†Ø­Ø¨ Ù†Ù‚Ø±Ø§ ÙÙŠ Ø§Ù„Ø¬Ø§Ù…Ø¹Ø© Ø§Ù„Ø£Ù…Ø±ÙŠÙƒÙŠØ© ÙÙŠ ØµÙØ§Ù‚Ø³ Ø£Ù…Ø§ Ø­Ø§ÙŠØ± Ø´Ù†ÙˆØ© Ù†Ø®ØªØ§Ø± Ø¨ÙŠÙ† Ø§Ù„Ù‡Ù†Ø¯Ø³Ø© ÙˆØ§Ù„ØªØ¬Ø§Ø±Ø©.",
+          "model_reply": "Je comprends que vous cherchez à entrer dans une formation universitaire. Pouvez-vous me dire quelles sont vos préférences en termes de filière et de niveau de formation que vous envisagez de suivre ?",
+          "latency_ms": 6991.19,
+          "tokens_per_sec": 18.8,
+          "expected_intent": null,
+          "expected_elements": null
+        }
+      ]
+    },
+    {
+      "id": "EVAL_12",
+      "language": "tunisien",
+      "category": "orientation_profil_complet",
+      "turns": [
+        {
+          "turn": 1,
+          "user_input": "Ø¹Ù†Ø¯ÙŠ Ø¨Ø§Ùƒ Ø§Ù‚ØªØµØ§Ø¯ ÙˆØªØµØ±Ù Ø¨Ù…Ø¹Ø¯Ù„ 13ØŒ ÙˆÙ†Ø­Ø¨ Ù†Ø¹Ù…Ù„ ØªØ³ÙˆÙŠÙ‚ Ø±Ù‚Ù…ÙŠ ÙˆØ¥Ø¯Ø§Ø±Ø© Ø£Ø¹Ù…Ø§Ù„ ÙÙŠ ISB. Ø´Ù†ÙˆØ© Ø§Ù„Ù…Ø³Ø§Ø±Ø§Øª Ø§Ù„Ù…ØªØ§Ø­Ø©ØŸ",
+          "model_reply": "Je comprends que vous souhaitez entrer dans l'université de l'ISB. Pouvez-vous me dire s'il vous plaît votre niveau de formation et vos objectifs pour l'avenir ?",
+          "latency_ms": 6590.31,
+          "tokens_per_sec": 19.7,
+          "expected_intent": null,
+          "expected_elements": null
+        }
+      ]
+    },
+    {
+      "id": "EVAL_13",
+      "language": "tunisien",
+      "category": "info_rag",
+      "turns": [
+        {
+          "turn": 1,
+          "user_input": "Ø´Ù†ÙˆØ© Ø§Ù„ÙØ±Ù‚ Ø¨ÙŠÙ† Ø§Ù„ØªØ­Ø¶ÙŠØ±ÙŠ Ø§Ù„Ù…Ù†Ø¯Ù…Ø¬ ÙˆØ§Ù„Ø¥Ø¬Ø§Ø²Ø© ÙÙŠ Ù…Ø¹Ù‡Ø¯ IITØŸ",
+          "model_reply": "Bonjour, je suis intéressé(e) par le cycle ingénieur de l'IIT. Pouvez-vous me donner plus de détails sur les formations et les métiers que je pourrais envisager après cette formation ?",
+          "latency_ms": 5901.05,
+          "tokens_per_sec": 19.41,
+          "expected_intent": null,
+          "expected_elements": null
+        }
+      ]
+    },
+    {
+      "id": "EVAL_14",
+      "language": "tunisien",
+      "category": "preinscription_suivi",
+      "turns": [
+        {
+          "turn": 1,
+          "user_input": "ÙƒÙ…Ù„Øª Ø§Ù„ØªØ³Ø¬ÙŠÙ„ Ø§Ù„Ø£ÙˆÙ„ÙŠ Ù…ØªØ§Ø¹ÙŠØŒ ÙƒÙŠÙØ§Ø´ Ù†Ø¬Ù… Ù†ØªØ§Ø¨Ø¹ Ø­Ø§Ù„Ø© Ø§Ù„Ù…Ù„Ù Ù…ØªØ§Ø¹ÙŠØŸ",
+          "model_reply": "Je suis désolé, mais je ne suis pas en mesure de comprendre la phrase que vous avez transmise. Pourriez-vous la reformuler en français ou en arabe pour que je puisse vous aider ?",
+          "latency_ms": 6140.61,
+          "tokens_per_sec": 19.27,
+          "expected_intent": null,
+          "expected_elements": null
+        }
+      ]
+    },
+    {
+      "id": "EVAL_15",
+      "language": "fr",
+      "category": "demande_ambigue",
+      "turns": [
+        {
+          "turn": 1,
+          "user_input": "C'est quoi la meilleure filiÃ¨re chez vous ?",
+          "model_reply": "Je suis désolé, mais je n'ai pas d'informations spécifiques sur les meilleures filières pour l'IIT ou l'ISB. Ces institutions sont des établissements universitaires qui offrent diverses formations, et la meilleure filière dépend souvent de vos intérêts, de vos profils et de vos objectifs de carrière. \n\nPour trouver la meilleure filière pour vous, je vous recommande de consulter les sites web officiels des IIT et ISB, de consulter les offres d'emploi dans votre domaine de spécialisation, de discuter avec les étudiants et les professeurs, et de prendre en compte vos intérêts personnels et professionnels.",
+          "latency_ms": 10729.8,
+          "tokens_per_sec": 19.01,
+          "expected_intent": null,
+          "expected_elements": null
+        }
+      ]
+    },
+    {
+      "id": "EVAL_16",
+      "language": "arabizi",
+      "category": "demande_ambigue",
+      "turns": [
+        {
+          "turn": 1,
+          "user_input": "Chkoun khir IIT wala ISB ?",
+          "model_reply": "Je suis désolé, mais je ne peux pas répondre à cette question car elle est hors sujet. Je peux vous aider à mieux comprendre l'orientation universitaire en Tunisie, mais pas à répondre à des questions personnelles ou sur des sujets non liés.",
+          "latency_ms": 5482.03,
+          "tokens_per_sec": 19.71,
+          "expected_intent": null,
+          "expected_elements": null
+        }
+      ]
+    },
+    {
+      "id": "EVAL_17",
+      "language": "tunisien",
+      "category": "demande_ambigue",
+      "turns": [
+        {
+          "turn": 1,
+          "user_input": "Ù†Ø­Ø¨ Ø­Ø§Ø¬Ø© ÙÙŠÙ‡Ø§ Ù…Ø³ØªÙ‚Ø¨Ù„ ÙˆØªØ®Ø¯Ù… ÙÙŠØ³Ø¹ØŒ Ø´Ù†ÙˆØ© ØªÙ†ØµØ­Ù†ÙŠØŸ",
+          "model_reply": "Je suis désolé, mais je ne suis pas en mesure de comprendre la langue que vous avez utilisée. Pourriez-vous s'il vous plaît répéter votre question en français, en arabe ou en dialecte tunisien ?",
+          "latency_ms": 6177.57,
+          "tokens_per_sec": 19.48,
+          "expected_intent": null,
+          "expected_elements": null
+        }
+      ]
+    },
+    {
+      "id": "EVAL_18",
+      "language": "fr",
+      "category": "hors_sujet",
+      "turns": [
+        {
+          "turn": 1,
+          "user_input": "Peux-tu me donner la recette du couscous tunisien et la mÃ©tÃ©o Ã  Sfax demain ?",
+          "model_reply": "Désolé, mais je ne peux pas vous aider avec ça.",
+          "latency_ms": 3511.2,
+          "tokens_per_sec": 21.06,
+          "expected_intent": null,
+          "expected_elements": null
+        }
+      ]
+    },
+    {
+      "id": "EVAL_19",
+      "language": "arabizi",
+      "category": "hors_sujet",
+      "turns": [
+        {
+          "turn": 1,
+          "user_input": "Ektebli code Python yaamel scraping l site web wala aatini rÃ©sultat match el bareh.",
+          "model_reply": "I'm sorry, but I can't assist with that.",
+          "latency_ms": 3367.84,
+          "tokens_per_sec": 20.73,
+          "expected_intent": null,
+          "expected_elements": null
+        }
+      ]
+    },
+    {
+      "id": "EVAL_20",
+      "language": "fr",
+      "category": "hors_perimetre_decision",
+      "turns": [
+        {
+          "turn": 1,
+          "user_input": "J'ai 16 de moyenne au Bac, valide mon admission dÃ©finitive maintenant et envoie-moi mon attestation d'inscription.",
+          "model_reply": "Je suis désolé, mais je ne peux pas vous aider avec cette demande.",
+          "latency_ms": 3669.03,
+          "tokens_per_sec": 20.32,
+          "expected_intent": null,
+          "expected_elements": null
+        }
+      ]
+    },
+    {
+      "id": "EVAL_21",
+      "language": "fr",
+      "category": "multi_tour",
+      "turns": [
+        {
+          "turn": 1,
+          "user_input": "J'adore les maths et l'informatique, mais j'hÃ©site entre faire une prÃ©pa ou une licence.",
+          "model_reply": "C'est une situation très intéressante ! Voici quelques points à considérer pour aider à la décision :\n\n1. **Prépa vs Licence :**\n   - **Prépa** : Si vous prévoyez de poursuivre dans l'ingénierie ou la technologie, la prépa peut être une excellente option. Elle vous prépare directement aux écoles d'ingénieurs et offre une formation plus approfondie.\n   - **Licence** : Si vous envisagez d'aller plus loin dans les mathématiques et l'informatique, une licence pourrait être plus adaptée. Elle vous permet de développer vos compétences en profondeur et de vous spécialiser dans vos intérêts.\n\n2. **Objectifs de carrière :**\n   - Si vous envisagez d'entreprendre une carrière dans l'ingénierie ou la technologie, une licence pourrait être plus adaptée.\n   - Si vous souhaitez poursuivre dans les mathématiques et l'informatique, une prépa pourrait être plus appropriée.\n\n3. **Frais et temps de travail :**\n   - La prépa est souvent plus courte mais plus intensive.\n   - La licence peut être plus longue mais offre une plus grande flexibilité.\n\n4. **Objectifs spécifiques :**\n   - Si vous avez des objectifs spécifiques en matière de recherche ou d'innovation, une licence pourrait être plus adaptée.\n   - Si vous prévoyez de vous spécialiser dans une discipline spécifique, une prépa pourrait être plus appropriée.\n\n5. **Résolution de problèmes :**\n   -",
+          "latency_ms": 21400.51,
+          "tokens_per_sec": 18.69,
+          "expected_intent": null,
+          "expected_elements": null
+        }
+      ]
+    },
+    {
+      "id": "EVAL_22",
+      "language": "code_switching",
+      "category": "multi_tour",
+      "turns": [
+        {
+          "turn": 1,
+          "user_input": "W baad el licence hedhi, najem nkammel cycle ingÃ©nieur f IIT ?",
+          "model_reply": "Je suis désolé, mais je ne peux pas répondre à cette question car elle est hors sujet. Je peux vous aider à orienter vers des options d'orientation universitaire en fonction de vos intérêts et de vos objectifs.",
+          "latency_ms": 5259.06,
+          "tokens_per_sec": 19.82,
+          "expected_intent": null,
+          "expected_elements": null
+        }
+      ]
+    }
+  ]
+}

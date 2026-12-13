@@ -1,21 +1,28 @@
+from threading import RLock
+from uuid import UUID
 
 from app.conversation_memory.schemas import SessionMemorySchema
 
 
 class InMemoryMemoryRepository:
-    """Stockage temporaire des conversations en mémoire."""
+    """Process-local repository keyed by the canonical SA-25 session UUID."""
 
     def __init__(self):
-        self._sessions: dict[str, SessionMemorySchema] = {}
+        self._sessions: dict[UUID, SessionMemorySchema] = {}
+        self._lock = RLock()
 
     def save(self, memory: SessionMemorySchema) -> None:
-        """Enregistrer ou remplacer la mémoire d'une session."""
-        self._sessions[memory.session_id] = memory
+        with self._lock:
+            self._sessions[UUID(str(memory.session_id))] = memory
 
-    def get(self, session_id: str) -> SessionMemorySchema | None:
-        """Récupérer la mémoire d'une session."""
-        return self._sessions.get(session_id)
+    def get(self, session_id: UUID | str) -> SessionMemorySchema | None:
+        with self._lock:
+            return self._sessions.get(UUID(str(session_id)))
 
-    def delete(self, session_id: str) -> bool:
-        """Supprimer une session. Retourne True si elle existait."""
-        return self._sessions.pop(session_id, None) is not None
+    def delete(self, session_id: UUID | str) -> bool:
+        with self._lock:
+            return self._sessions.pop(UUID(str(session_id)), None) is not None
+
+    def clear(self) -> None:
+        with self._lock:
+            self._sessions.clear()
