@@ -31,7 +31,7 @@ def get_user_repository() -> UserRepository:
             settings.smartcampus_memory_store_path,
             settings.smartcampus_demo_admin_password,
         )
-    database_url = os.environ.get("DATABASE_URL", "").strip()
+    database_url = settings.database_url.strip()
     if database_url:
         if database_url.startswith("postgresql+psycopg://"):
             database_url = "postgresql://" + database_url.removeprefix("postgresql+psycopg://")

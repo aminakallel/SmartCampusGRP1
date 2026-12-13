@@ -116,7 +116,6 @@ class VectorChunkRepository:
             self.session.rollback()
             raise
         return result.rowcount or 0
-
     def search(
         self,
         query_vector: Sequence[float],
@@ -124,22 +123,53 @@ class VectorChunkRepository:
         limit: int = 10,
         document_id: UUID | None = None,
         metadata_filter: Mapping[str, Any] | None = None,
+        min_similarity: float | None = None,
+        include_unpublished: bool = False,
     ) -> list[dict[str, Any]]:
         if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 100:
             raise VectorRepositoryError("search limit must be between 1 and 100")
+
+        if min_similarity is not None and (
+            isinstance(min_similarity, bool)
+            or not isinstance(min_similarity, (int, float))
+            or not math.isfinite(min_similarity)
+            or not -1.0 <= min_similarity <= 1.0
+        ):
+            raise VectorRepositoryError("minimum similarity must be between -1 and 1")
+
+        if not isinstance(include_unpublished, bool):
+            raise VectorRepositoryError("include_unpublished must be a boolean")
+
         vector = _checked_vector(query_vector)
-        clauses = []
+        clauses = ["documents.statut IN ('PUBLIE', 'BROUILLON')"] if include_unpublished else [
+            "documents.statut = 'PUBLIE'"
+        ]
+
         params: dict[str, Any] = {
             "query_vector": "[" + ",".join(repr(value) for value in vector) + "]",
             "limit": limit,
         }
+
         if document_id is not None:
             clauses.append("chunks.document_id = :document_id")
             params["document_id"] = document_id
+
         if metadata_filter is not None:
+            if not isinstance(metadata_filter, Mapping):
+                raise VectorRepositoryError("metadata filter must be an object")
             clauses.append("chunks.metadata @> CAST(:metadata_filter AS jsonb)")
-            params["metadata_filter"] = json.dumps(dict(metadata_filter), ensure_ascii=False)
-        where = "WHERE " + " AND ".join(clauses) if clauses else ""
+            params["metadata_filter"] = json.dumps(
+                dict(metadata_filter), ensure_ascii=False
+            )
+
+        if min_similarity is not None:
+            clauses.append(
+                "(1 - (embedding <=> CAST(:query_vector AS vector))) >= :min_similarity"
+            )
+            params["min_similarity"] = float(min_similarity)
+
+        where = "WHERE " + " AND ".join(clauses)
+
         rows = self.session.execute(text(f"""
             SELECT chunk_id, document_id, document_version, chunk_index, content,
                    page_start, page_end, section, embedding_model, metadata,

@@ -1,3 +1,4 @@
+
 """Real PostgreSQL integration coverage for the SA-46 vector repository.
 
 The test is opt-in through TEST_DATABASE_URL and refuses every target other
@@ -65,8 +66,10 @@ def pg_engine():
                        current_user AS role_name,
                        inet_server_port() AS server_port
             """)).mappings().one()
+
             assert identity["database_name"] == "smartcampus_test"
             assert identity["role_name"] == "smartcampus_test"
+
             # Port 55433 is the validated host-side endpoint; PostgreSQL inside
             # the container normally reports its internal listener (5432).
 
@@ -98,12 +101,15 @@ def pg_engine():
                   AND contype = 'f'
                   AND confrelid = 'public.documents_officiels'::regclass
             """)).scalars().all()
+
             assert any(
                 "FOREIGN KEY (document_id)" in definition
                 and "ON DELETE CASCADE" in definition
                 for definition in foreign_keys
             )
+
             connection.rollback()
+
         yield engine
     finally:
         engine.dispose()
@@ -131,7 +137,10 @@ def _chunk(
         "page_end": chunk_index + 1,
         "section": "SA-46 integration",
         "embedding_model": "intfloat/multilingual-e5-base",
-        "metadata": {"test_run_id": str(run_id), "phase": phase},
+        "metadata": {
+            "test_run_id": str(run_id),
+            "phase": phase,
+        },
         "embedding": vector,
     }
 
@@ -161,28 +170,41 @@ def _seed_document(
 
 
 def test_vector_repository_against_isolated_postgres(pg_engine):
-    """Exercise writes, exact cosine ordering, filters, replacement and cascade."""
+    """Exercise writes, cosine ordering, filters, replacement and cascade."""
     run_id = uuid4()
     creator_id = uuid4()
+
     document_a, document_b, document_c = uuid4(), uuid4(), uuid4()
     test_email = f"sa46-{run_id.hex}@example.test"
+
     documents = (document_a, document_b, document_c)
-    parameters = {f"doc_{index}": value for index, value in enumerate(documents)}
-    placeholders = ", ".join(f":doc_{index}" for index in range(len(documents)))
+    parameters = {
+        f"doc_{index}": value
+        for index, value in enumerate(documents)
+    }
+    placeholders = ", ".join(
+        f":doc_{index}" for index in range(len(documents))
+    )
+
     fixtures_committed = False
 
     with Session(pg_engine) as session:
-        # Refuse even a UUID/email collision before creating any fixtures.
+        # Refuse UUID/email collisions before creating any fixtures.
         collision = session.execute(text("""
-            SELECT EXISTS (SELECT 1 FROM public.utilisateur
-                           WHERE id = :creator_id OR email = :email)
-                OR EXISTS (SELECT 1 FROM public.documents_officiels
-                           WHERE id IN (:doc_0, :doc_1, :doc_2))
+            SELECT EXISTS (
+                SELECT 1 FROM public.utilisateur
+                WHERE id = :creator_id OR email = :email
+            )
+            OR EXISTS (
+                SELECT 1 FROM public.documents_officiels
+                WHERE id IN (:doc_0, :doc_1, :doc_2)
+            )
         """), {
             "creator_id": creator_id,
             "email": test_email,
             **parameters,
         }).scalar_one()
+
         assert collision is False
 
         try:
@@ -191,8 +213,13 @@ def test_vector_repository_against_isolated_postgres(pg_engine):
                     (id, nom, prenom, email, mot_de_passe_hash, role)
                 VALUES
                     (:id, 'SA-46 test', 'Integration', :email,
-                     'test-only-not-a-real-hash', 'candidat'::public.role_utilisateur)
-            """), {"id": creator_id, "email": test_email})
+                     'test-only-not-a-real-hash',
+                     'candidat'::public.role_utilisateur)
+            """), {
+                "id": creator_id,
+                "email": test_email,
+            })
+
             for document_id in documents:
                 _seed_document(
                     session,
@@ -200,82 +227,213 @@ def test_vector_repository_against_isolated_postgres(pg_engine):
                     creator_id=creator_id,
                     run_id=run_id,
                 )
+
             session.commit()
             fixtures_committed = True
 
             repository = VectorChunkRepository(session)
-            initial_a = [
-                _chunk(chunk_index=0, content="A nearest", vector=_unit_vector(0), run_id=run_id, phase="v1"),
-                _chunk(chunk_index=1, content="A orthogonal", vector=_unit_vector(1), run_id=run_id, phase="v1"),
-                _chunk(chunk_index=2, content="A opposite", vector=_unit_vector(0, -1), run_id=run_id, phase="v1"),
-            ]
-            assert repository.replace_document(document_a, 1, initial_a) == 3
-            assert repository.replace_document(document_b, 1, [
-                _chunk(chunk_index=0, content="B control", vector=_unit_vector(2), run_id=run_id, phase="control")
-            ]) == 1
-            assert repository.replace_document(document_c, 1, [
-                _chunk(chunk_index=0, content="C cascade", vector=_unit_vector(3), run_id=run_id, phase="cascade")
-            ]) == 1
 
+            initial_a = [
+                _chunk(
+                    chunk_index=0,
+                    content="A nearest",
+                    vector=_unit_vector(0),
+                    run_id=run_id,
+                    phase="v1",
+                ),
+                _chunk(
+                    chunk_index=1,
+                    content="A orthogonal",
+                    vector=_unit_vector(1),
+                    run_id=run_id,
+                    phase="v1",
+                ),
+                _chunk(
+                    chunk_index=2,
+                    content="A opposite",
+                    vector=_unit_vector(0, -1),
+                    run_id=run_id,
+                    phase="v1",
+                ),
+            ]
+
+            assert repository.replace_document(
+                document_a, 1, initial_a
+            ) == 3
+
+            assert repository.replace_document(
+                document_b,
+                1,
+                [
+                    _chunk(
+                        chunk_index=0,
+                        content="B control",
+                        vector=_unit_vector(2),
+                        run_id=run_id,
+                        phase="control",
+                    )
+                ],
+            ) == 1
+
+            assert repository.replace_document(
+                document_c,
+                1,
+                [
+                    _chunk(
+                        chunk_index=0,
+                        content="C cascade",
+                        vector=_unit_vector(3),
+                        run_id=run_id,
+                        phase="cascade",
+                    )
+                ],
+            ) == 1
+
+            # Public search must not expose draft documents.
+            assert repository.search(
+                _unit_vector(0),
+                limit=10,
+                document_id=document_a,
+                metadata_filter={
+                    "test_run_id": str(run_id),
+                    "phase": "v1",
+                },
+            ) == []
+
+            # Admin search can retrieve unpublished documents.
             ranked = repository.search(
                 _unit_vector(0),
                 limit=10,
                 document_id=document_a,
-                metadata_filter={"test_run_id": str(run_id), "phase": "v1"},
+                metadata_filter={
+                    "test_run_id": str(run_id),
+                    "phase": "v1",
+                },
+                include_unpublished=True,
             )
+
             assert [row["content"] for row in ranked] == [
-                "A nearest", "A orthogonal", "A opposite"
+                "A nearest",
+                "A orthogonal",
+                "A opposite",
             ]
+
             assert [row["cosine_distance"] for row in ranked] == pytest.approx(
-                [0.0, 1.0, 2.0], abs=1e-6
+                [0.0, 1.0, 2.0],
+                abs=1e-6,
             )
-            assert all(row["document_id"] == document_a for row in ranked)
+
+            assert all(
+                row["document_id"] == document_a
+                for row in ranked
+            )
 
             # Keep the SA-42 document row and repository version in agreement.
             session.execute(text("""
-                UPDATE public.documents_officiels SET version = 2 WHERE id = :id
+                UPDATE public.documents_officiels
+                SET version = 2
+                WHERE id = :id
             """), {"id": document_a})
-            session.commit()
-            assert repository.replace_document(document_a, 2, [
-                _chunk(chunk_index=0, content="A replacement v2", vector=_unit_vector(0), run_id=run_id, phase="v2")
-            ]) == 1
 
-            after_replace = repository.search(_unit_vector(0), document_id=document_a)
+            session.commit()
+
+            assert repository.replace_document(
+                document_a,
+                2,
+                [
+                    _chunk(
+                        chunk_index=0,
+                        content="A replacement v2",
+                        vector=_unit_vector(0),
+                        run_id=run_id,
+                        phase="v2",
+                    )
+                ],
+            ) == 1
+
+            after_replace = repository.search(
+                _unit_vector(0),
+                document_id=document_a,
+                include_unpublished=True,
+            )
+
             assert len(after_replace) == 1
             assert after_replace[0]["document_version"] == 2
             assert after_replace[0]["content"] == "A replacement v2"
-            assert [row["content"] for row in repository.search(
-                _unit_vector(2), document_id=document_b
-            )] == ["B control"]
 
+            assert [
+                row["content"]
+                for row in repository.search(
+                    _unit_vector(2),
+                    document_id=document_b,
+                    include_unpublished=True,
+                )
+            ] == ["B control"]
+
+            # Delete A's chunks and verify B remains searchable.
             assert repository.delete_document(document_a) == 1
-            assert repository.search(_unit_vector(0), document_id=document_a) == []
-            assert [row["content"] for row in repository.search(
-                _unit_vector(2), document_id=document_b
-            )] == ["B control"]
 
-            # Delete only the test document; verify the database FK removes C's chunk.
-            session.execute(text(
-                "DELETE FROM public.documents_officiels WHERE id = :id"
-            ), {"id": document_c})
+            assert repository.search(
+                _unit_vector(0),
+                document_id=document_a,
+            ) == []
+
+            assert [
+                row["content"]
+                for row in repository.search(
+                    _unit_vector(2),
+                    document_id=document_b,
+                    include_unpublished=True,
+                )
+            ] == ["B control"]
+
+            # Delete only the test document; verify the database FK
+            # removes C's chunk.
+            session.execute(text("""
+                DELETE FROM public.documents_officiels
+                WHERE id = :id
+            """), {"id": document_c})
+
             session.commit()
-            assert repository.search(_unit_vector(3), document_id=document_c) == []
+
+            assert repository.search(
+                _unit_vector(3),
+                document_id=document_c,
+            ) == []
+
             remaining_c = session.execute(text("""
-                SELECT count(*) FROM public.document_chunks WHERE document_id = :id
+                SELECT count(*)
+                FROM public.document_chunks
+                WHERE document_id = :id
             """), {"id": document_c}).scalar_one()
+
             assert remaining_c == 0
+
         finally:
             if fixtures_committed:
                 session.rollback()
+
                 session.execute(text(
-                    f"DELETE FROM public.document_chunks WHERE document_id IN ({placeholders})"
+                    f"""
+                    DELETE FROM public.document_chunks
+                    WHERE document_id IN ({placeholders})
+                    """
                 ), parameters)
+
                 session.execute(text(
-                    f"DELETE FROM public.documents_officiels WHERE id IN ({placeholders})"
+                    f"""
+                    DELETE FROM public.documents_officiels
+                    WHERE id IN ({placeholders})
+                    """
                 ), parameters)
-                session.execute(text(
-                    "DELETE FROM public.utilisateur WHERE id = :creator_id"
-                ), {"creator_id": creator_id})
+
+                session.execute(text("""
+                    DELETE FROM public.utilisateur
+                    WHERE id = :creator_id
+                """), {
+                    "creator_id": creator_id,
+                })
+
                 session.commit()
 
                 leftovers = session.execute(text("""
@@ -284,6 +442,11 @@ def test_vector_repository_against_isolated_postgres(pg_engine):
                          WHERE document_id IN (:doc_0, :doc_1, :doc_2))
                       + (SELECT count(*) FROM public.documents_officiels
                          WHERE id IN (:doc_0, :doc_1, :doc_2))
-                      + (SELECT count(*) FROM public.utilisateur WHERE id = :creator_id)
-                """), {**parameters, "creator_id": creator_id}).scalar_one()
+                      + (SELECT count(*) FROM public.utilisateur
+                         WHERE id = :creator_id)
+                """), {
+                    **parameters,
+                    "creator_id": creator_id,
+                }).scalar_one()
+
                 assert leftovers == 0

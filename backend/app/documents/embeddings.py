@@ -129,15 +129,21 @@ class MockEmbeddingProvider:
         if isinstance(self.dimension, bool) or not isinstance(self.dimension, int) or self.dimension < 1:
             raise ValueError("mock embedding dimension must be a positive integer")
 
+
     def embed_documents(self, texts: Sequence[str]) -> list[list[float]]:
         vectors: list[list[float]] = []
+
         for text in texts:
             vector: list[float] = []
+
             for index in range(self.dimension):
                 digest = hashlib.sha256(
                     f"{self.model_id}\0{text}\0{index}".encode("utf-8")
                 ).digest()
+
                 integer = int.from_bytes(digest[:8], "big", signed=False)
                 vector.append((integer / (2**64 - 1)) * 2.0 - 1.0)
+
             vectors.append(vector)
+
         return vectors

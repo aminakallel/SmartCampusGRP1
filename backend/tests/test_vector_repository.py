@@ -115,3 +115,61 @@ def test_delete_and_old_version_cleanup_are_parameterized():
     assert repository.delete_older_versions(document_id, 4) == 2
     assert session.commits == 2
     assert session.calls[1][1] == {"document_id": document_id, "current_version": 4}
+
+def test_search_filters_published_documents_by_default():
+    session = _Session()
+
+    VectorChunkRepository(session).search([0.5] * VECTOR_DIMENSION)
+
+    statement, params = session.calls[0]
+    assert "documents.statut = 'PUBLIE'" in statement
+    assert "documents.statut IN" not in statement
+    assert params["limit"] == 10
+
+
+def test_search_admin_can_include_unpublished_documents():
+    session = _Session()
+
+    VectorChunkRepository(session).search(
+        [0.5] * VECTOR_DIMENSION,
+        include_unpublished=True,
+    )
+
+    statement, _ = session.calls[0]
+    assert "documents.statut IN ('PUBLIE', 'BROUILLON')" in statement
+
+
+def test_search_applies_similarity_threshold_before_limit():
+    session = _Session()
+
+    VectorChunkRepository(session).search(
+        [0.5] * VECTOR_DIMENSION,
+        limit=5,
+        min_similarity=0.65,
+    )
+
+    statement, params = session.calls[0]
+    assert "(1 - (embedding <=> CAST(:query_vector AS vector))) >= :min_similarity" in statement
+    assert params["min_similarity"] == 0.65
+    assert params["limit"] == 5
+
+
+@pytest.mark.parametrize("threshold", [-1.1, 1.1, float("nan"), float("inf"), True])
+def test_search_rejects_invalid_similarity_threshold(threshold):
+    repository = VectorChunkRepository(_Session())
+
+    with pytest.raises(VectorRepositoryError, match="between -1 and 1"):
+        repository.search(
+            [0.5] * VECTOR_DIMENSION,
+            min_similarity=threshold,
+        )
+
+
+def test_search_rejects_non_boolean_publication_option():
+    repository = VectorChunkRepository(_Session())
+
+    with pytest.raises(VectorRepositoryError, match="must be a boolean"):
+        repository.search(
+            [0.5] * VECTOR_DIMENSION,
+            include_unpublished=1,
+        )

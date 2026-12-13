@@ -56,4 +56,5 @@ def test_rejects_invalid_url_or_credentials_with_generic_error(database_url):
     assert "test_user" not in message
     assert "private-credentials" not in message
     assert "postgresql+psycopg://" not in message
-    assert database_url not in message
+    if database_url:
+        assert database_url not in message

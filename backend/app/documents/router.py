@@ -4,14 +4,22 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile, status
 from fastapi.responses import Response
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from app.auth.dependencies import get_optional_current_user, require_admin
-from app.auth.models import UserAccount
+from app.auth.models import UserAccount, UserRole
 from app.db.database import SessionLocal, get_db
+from app.documents.embeddings import EmbeddingError
 from app.documents.schemas import DocumentMetadataUpdate, DocumentOut
-from app.documents.e5_provider import E5EmbeddingProvider
+from app.documents.e5_provider import ChunkTooLongError, E5EmbeddingProvider
+from app.documents.search_schemas import (
+    DocumentSearchRequest,
+    DocumentSearchResponse,
+)
+from app.documents.search_service import DocumentSearchService
 from app.documents.processing_service import DocumentProcessingService
+from app.documents.vector_repository import VectorRepositoryError
 from app.documents.service import DocumentNotFound, DocumentService, InvalidDocument
 from app.documents.storage import LocalDocumentStorage
 
@@ -32,6 +40,14 @@ def get_document_processing_service() -> DocumentProcessingService:
         storage=LocalDocumentStorage(),
     )
 
+def get_document_search_service(
+    db: Session = Depends(get_db),
+) -> DocumentSearchService:
+    return DocumentSearchService(
+        session=db,
+        embedding_provider=_embedding_provider,
+    )
+
 
 ServiceDependency = Annotated[DocumentService, Depends(get_document_service)]
 ProcessingDependency = Annotated[
@@ -39,6 +55,11 @@ ProcessingDependency = Annotated[
     Depends(get_document_processing_service),
 ]
 AdminDependency = Annotated[UserAccount, Depends(require_admin)]
+
+SearchDependency = Annotated[
+    DocumentSearchService,
+    Depends(get_document_search_service),
+]
 
 
 @router.post("", response_model=DocumentOut, status_code=status.HTTP_201_CREATED,
@@ -134,8 +155,52 @@ def list_documents(
     return service.list(include_drafts=include_brouillons)
 
 
-@router.patch("/{document_id}", response_model=DocumentOut,
-              summary="Modifier les métadonnées (administrateur)")
+@router.post(
+    "/search",
+    response_model=DocumentSearchResponse,
+    summary="Recherche sémantique dans les documents officiels",
+)
+def search_documents(
+    request: DocumentSearchRequest,
+    service: SearchDependency,
+    user: UserAccount | None = Depends(get_optional_current_user),
+) -> DocumentSearchResponse:
+    is_admin = user is not None and user.role == UserRole.ADMIN
+
+    try:
+        return service.search(request, include_unpublished=is_admin)
+
+    except ChunkTooLongError as exc:
+        raise HTTPException(
+            status_code=422,
+            detail="La question est trop longue pour être traitée.",
+        ) from exc
+
+    except EmbeddingError as exc:
+        logger.exception("Document search embedding failed.")
+        raise HTTPException(
+            status_code=503,
+            detail="Le service de recherche est temporairement indisponible.",
+        ) from exc
+
+    except VectorRepositoryError as exc:
+        raise HTTPException(
+            status_code=422,
+            detail="Les paramètres de recherche sont invalides.",
+        ) from exc
+
+    except SQLAlchemyError as exc:
+        logger.exception("Document search database operation failed.")
+        raise HTTPException(
+            status_code=503,
+            detail="La recherche est temporairement indisponible.",
+        ) from exc
+
+@router.patch(
+    "/{document_id}",
+    response_model=DocumentOut,
+    summary="Modifier les métadonnées (administrateur)",
+)
 def update_document(
     document_id: UUID, changes: DocumentMetadataUpdate,
     service: ServiceDependency, _admin: AdminDependency,

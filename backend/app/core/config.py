@@ -8,13 +8,13 @@ from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy.engine import make_url
 from sqlalchemy.exc import ArgumentError
-from dotenv import load_dotenv
+
 
 ALLOWED_PG_DRIVERS = {"postgresql", "postgres", "postgresql+psycopg"}
 ALLOWED_LLM_PROVIDERS = {"mock", "agents", "ollama"}
 _ENV_FILE = Path(__file__).resolve().parents[2] / ".env"
 _DEFAULT_MEMORY_STORE_PATH = _ENV_FILE.parent / ".smartcampus_memory_users.json"
-load_dotenv(_ENV_FILE, override=False)
+
 
 
 def _replace_scheme(url: str, scheme: str) -> str:
