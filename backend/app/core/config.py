@@ -2,9 +2,11 @@
 
 from functools import lru_cache
 from pathlib import Path
+import re
 from urllib.parse import urlsplit
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from pydantic import Field, field_validator
+from pydantic import AliasChoices, Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy.engine import make_url
 from sqlalchemy.exc import ArgumentError
@@ -12,6 +14,7 @@ from sqlalchemy.exc import ArgumentError
 
 ALLOWED_PG_DRIVERS = {"postgresql", "postgres", "postgresql+psycopg"}
 ALLOWED_LLM_PROVIDERS = {"mock", "agents", "ollama"}
+WEB_INDEX_WEEKDAYS = {"mon", "tue", "wed", "thu", "fri", "sat", "sun"}
 _ENV_FILE = Path(__file__).resolve().parents[2] / ".env"
 _DEFAULT_MEMORY_STORE_PATH = _ENV_FILE.parent / ".smartcampus_memory_users.json"
 
@@ -26,6 +29,54 @@ class Settings(BaseSettings):
     app_name: str = "SmartCampus AI API"
     app_version: str = "0.1.0"
     environment: str = "development"
+    web_index_scheduler_enabled: bool = Field(
+        default=False,
+        validation_alias=AliasChoices(
+            "WEB_SOURCES_SCHEDULER_ENABLED",
+            "WEB_INDEX_SCHEDULER_ENABLED",
+            "web_index_scheduler_enabled",
+        ),
+    )
+    web_index_scheduler_day: str = Field(
+        default="sun",
+        validation_alias=AliasChoices(
+            "WEB_SOURCES_SCHEDULER_DAY",
+            "WEB_INDEX_SCHEDULER_DAY",
+            "web_index_scheduler_day",
+        ),
+    )
+    web_index_scheduler_time: str = Field(
+        default="02:00",
+        validation_alias=AliasChoices(
+            "WEB_SOURCES_SCHEDULER_TIME",
+            "WEB_INDEX_SCHEDULER_TIME",
+            "web_index_scheduler_time",
+        ),
+    )
+    web_index_scheduler_timezone: str = Field(
+        default="UTC",
+        validation_alias=AliasChoices(
+            "WEB_SOURCES_SCHEDULER_TIMEZONE",
+            "WEB_INDEX_SCHEDULER_TIMEZONE",
+            "web_index_scheduler_timezone",
+        ),
+    )
+    web_index_lease_ttl_seconds: int = Field(
+        default=60,
+        validation_alias=AliasChoices(
+            "WEB_INDEX_LEASE_TTL_SECONDS",
+            "web_index_lease_ttl_seconds",
+        ),
+        gt=1,
+    )
+    web_index_lease_heartbeat_seconds: int = Field(
+        default=15,
+        validation_alias=AliasChoices(
+            "WEB_INDEX_LEASE_HEARTBEAT_SECONDS",
+            "web_index_lease_heartbeat_seconds",
+        ),
+        gt=0,
+    )
     database_url: str = "postgresql+psycopg://smartcampus:change-me-local@127.0.0.1:55432/smartcampus"
     log_level: str = "INFO"
     cors_origins: str = ""
@@ -53,6 +104,7 @@ class Settings(BaseSettings):
         env_file_encoding="utf-8",
         extra="ignore",
         hide_input_in_errors=True,
+        populate_by_name=True,
     )
 
     @field_validator("database_url")
@@ -115,6 +167,48 @@ class Settings(BaseSettings):
             raise ValueError("AUTH_USER_STORE must be 'postgres' or 'memory'")
         return normalized
 
+    @field_validator("web_index_scheduler_day")
+    @classmethod
+    def validate_web_index_scheduler_day(cls, value: str) -> str:
+        normalized = value.strip().lower()
+        if normalized not in WEB_INDEX_WEEKDAYS:
+            raise ValueError(
+                "WEB_SOURCES_SCHEDULER_DAY must be one of "
+                "mon, tue, wed, thu, fri, sat, sun"
+            )
+        return normalized
+
+    @field_validator("web_index_scheduler_time")
+    @classmethod
+    def validate_web_index_scheduler_time(cls, value: str) -> str:
+        normalized = value.strip()
+        if re.fullmatch(r"(?:[01]\d|2[0-3]):[0-5]\d", normalized) is None:
+            raise ValueError("WEB_SOURCES_SCHEDULER_TIME must use HH:MM (24-hour) format")
+        return normalized
+
+    @field_validator("web_index_scheduler_timezone")
+    @classmethod
+    def validate_web_index_scheduler_timezone(cls, value: str) -> str:
+        normalized = value.strip()
+        try:
+            ZoneInfo(normalized)
+        except (ValueError, ZoneInfoNotFoundError):
+            raise ValueError(
+                "WEB_SOURCES_SCHEDULER_TIMEZONE must be a valid IANA timezone"
+            ) from None
+        return normalized
+
+    @field_validator("web_index_lease_heartbeat_seconds")
+    @classmethod
+    def validate_web_index_lease_heartbeat_seconds(cls, value: int, info) -> int:
+        ttl = info.data.get("web_index_lease_ttl_seconds")
+        if ttl is not None and value >= ttl:
+            raise ValueError(
+                "WEB_INDEX_LEASE_HEARTBEAT_SECONDS must be shorter than "
+                "WEB_INDEX_LEASE_TTL_SECONDS"
+            )
+        return value
+
     @field_validator("cors_origins")
     @classmethod
     def validate_cors_origins(cls, value: str) -> str:
@@ -143,6 +237,14 @@ class Settings(BaseSettings):
     def sqlalchemy_database_url(self) -> str:
         """URL normalisée pour SQLAlchemy + psycopg."""
         return _replace_scheme(self.database_url, "postgresql+psycopg")
+
+    @property
+    def web_index_scheduler_active(self) -> bool:
+        """Do not enable background crawling by accident in test processes."""
+        return self.web_index_scheduler_enabled and (
+            self.environment.strip().lower()
+            not in {"test", "testing", "pytest", "ci"}
+        )
 
     @property
     def psycopg_database_url(self) -> str:

@@ -46,18 +46,41 @@ class E5EmbeddingProvider:
         except Exception:
             raise EmbeddingError("E5 model could not be loaded") from None
 
+    @staticmethod
+    def _format_input(text: str, prefix: str) -> str:
+        return f"{prefix}: {text}"
+
+    def _count_formatted_tokens(self, text: str) -> int:
+        self._load_tokenizer()
+        assert self._tokenizer is not None
+        token_ids = self._tokenizer.encode(
+            text,
+            add_special_tokens=True,
+            truncation=False,
+        )
+        return len(token_ids)
+
+    def count_document_tokens(self, text: str) -> int:
+        """Count the exact E5 document input, including prefix and special tokens."""
+        if not isinstance(text, str):
+            raise EmbeddingError("E5 document input must be a string")
+        try:
+            return self._count_formatted_tokens(self._format_input(text, "passage"))
+        except Exception:
+            raise EmbeddingError("E5 tokenization failed") from None
+
     def _embed(self, texts: Sequence[str], prefix: str) -> list[list[float]]:
         if not texts:
             return []
         self._load_tokenizer()
         assert self._tokenizer is not None
-        prepared = [f"{prefix}: {text}" for text in texts]
+        prepared = [self._format_input(text, prefix) for text in texts]
         try:
             for index, text in enumerate(prepared):
-                token_ids = self._tokenizer.encode(text, add_special_tokens=True, truncation=False)
-                if len(token_ids) > self.max_tokens:
+                token_count = self._count_formatted_tokens(text)
+                if token_count > self.max_tokens:
                     raise ChunkTooLongError(
-                        f"E5 input at batch index {index} has {len(token_ids)} tokens; "
+                        f"E5 input at batch index {index} has {token_count} tokens; "
                         f"the {self.max_tokens}-token limit was exceeded. Reduce the chunk size explicitly."
                     )
         except ChunkTooLongError:

@@ -1,5 +1,7 @@
 """FastAPI application entry point."""
 
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 import logging
 import time
 from http import HTTPStatus
@@ -24,6 +26,11 @@ from app.core.config import Settings, get_settings
 from app.core.errors import AppError, validation_message
 from app.documents.router import router as documents_router
 from app.llm.router import router as llm_router
+from app.web_sources.router import (
+    get_web_indexing_service,
+    router as web_sources_router,
+)
+from app.web_sources.scheduler import WeeklyWebSourceScheduler
 
 ERROR_CODES = {
     400: "BAD_REQUEST",
@@ -70,12 +77,39 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     """Build the unified FastAPI application and wire all domain routers."""
     app_settings = settings or get_settings()
     logging.basicConfig(level=app_settings.log_level.upper())
+
+    @asynccontextmanager
+    async def lifespan(application: FastAPI) -> AsyncIterator[None]:
+        scheduler = None
+        try:
+            if app_settings.web_index_scheduler_active:
+                scheduler = WeeklyWebSourceScheduler(
+                    app_settings,
+                    service_factory=get_web_indexing_service,
+                )
+                application.state.web_source_scheduler = scheduler
+                try:
+                    scheduler.start()
+                except Exception as error:
+                    logging.getLogger(__name__).error(
+                        "Could not start weekly web-source scheduler (%s).",
+                        type(error).__name__,
+                    )
+                    raise
+            else:
+                application.state.web_source_scheduler = None
+            yield
+        finally:
+            if scheduler is not None:
+                await scheduler.shutdown()
+
     application = FastAPI(
         title=app_settings.app_name,
         version=app_settings.app_version,
         description="Backend unifié de la plateforme d'orientation SmartCampus AI.",
         docs_url="/docs",
         redoc_url="/redoc",
+        lifespan=lifespan,
     )
     application.dependency_overrides[get_settings] = lambda: app_settings
 
@@ -87,6 +121,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     application.include_router(guest_sessions_router)
     application.include_router(conversation_attachment_router)
     application.include_router(documents_router, prefix="/api/v1")
+    application.include_router(web_sources_router, prefix="/api/v1")
 
     # Catalogue public & administration (SA-20, SA-21, SA-22)
     application.include_router(catalogue_router)
