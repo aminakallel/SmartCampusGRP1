@@ -15,6 +15,11 @@ from app.llm.service import LLMService
 from app.rag import rag_chain
 from app.rag.prompt_template import build_rag_prompt
 from app.rag.rag_chain import RAGChain
+from app.rag.schemas import (
+    DocumentPassageProvenance,
+    RAGPassage,
+    WebPassageProvenance,
+)
 from app.rag.token_budget import estimate_prompt_tokens
 
 
@@ -38,6 +43,24 @@ def _passage(
         section=f"Section {chunk_index}",
         score=0.9 - chunk_index / 100,
         metadata=metadata or {"category": "fictitious"},
+    )
+
+
+def _as_rag_passage(passage: DocumentSearchResult) -> RAGPassage:
+    return RAGPassage(
+        chunk_id=passage.chunk_id,
+        chunk_index=passage.chunk_index,
+        text=passage.text,
+        score=passage.score,
+        source=DocumentPassageProvenance(
+            kind="document",
+            document_id=passage.document_id,
+            document_version=passage.document_version,
+            page_start=passage.page_start,
+            page_end=passage.page_end,
+            section=passage.section,
+        ),
+        metadata=passage.metadata,
     )
 
 
@@ -66,6 +89,16 @@ class FakeSearchService:
             threshold=request.threshold,
             results=self.results,
         )
+
+
+class FakeRAGSearchService:
+    def __init__(self, results: list[RAGPassage]) -> None:
+        self.results = results
+        self.requests: list[DocumentSearchRequest] = []
+
+    def search_rag(self, request: DocumentSearchRequest) -> list[RAGPassage]:
+        self.requests.append(request)
+        return self.results
 
 
 class FakeLLMProvider(LLMProvider):
@@ -148,7 +181,7 @@ def test_run_preserves_order_and_only_sends_selected_sources():
         chunk_index=1,
     )
     last = _passage(chunk_id="chunk-3", text="Last short source.", chunk_index=2)
-    selected_sources = [first, last]
+    selected_sources = [_as_rag_passage(first), _as_rag_passage(last)]
     search_service = FakeSearchService([first, too_large, last])
     chain, provider = _chain(
         search_service,
@@ -159,7 +192,7 @@ def test_run_preserves_order_and_only_sends_selected_sources():
 
     assert [source.chunk_id for source in result.sources] == ["chunk-1", "chunk-3"]
     assert result.sources[0].text == first.text
-    assert result.sources[1].document_id == last.document_id
+    assert result.sources[1].source.document_id == last.document_id
     assert "First short source." in provider.prompts[0]
     assert "Last short source." in provider.prompts[0]
     assert "Oversized source data." not in provider.prompts[0]
@@ -241,7 +274,51 @@ def test_run_does_not_modify_retrieved_passages_and_returns_provenance():
     result = asyncio.run(chain.run("Question fictive?"))
 
     assert passage.model_dump(mode="json") == original_data
-    assert result.sources[0].model_dump(mode="json") == original_data
+    assert result.sources[0].model_dump(mode="json") == {
+        "chunk_id": passage.chunk_id,
+        "chunk_index": passage.chunk_index,
+        "text": passage.text,
+        "score": passage.score,
+        "source": {
+            "kind": "document",
+            "document_id": str(passage.document_id),
+            "document_version": passage.document_version,
+            "page_start": passage.page_start,
+            "page_end": passage.page_end,
+            "section": passage.section,
+        },
+        "metadata": passage.metadata,
+    }
+
+
+@pytest.mark.parametrize("institution,domain", [("IIT", "iit.example"), ("ISB", "isb.example")])
+def test_run_accepts_web_passages_and_keeps_source_in_prompt_and_result(institution, domain):
+    passage = RAGPassage(
+        chunk_id=f"{institution}-web-chunk",
+        chunk_index=2,
+        text=f"Official {institution} admission information.",
+        score=0.91,
+        source=WebPassageProvenance(
+            kind="web",
+            source_id=UUID("cccccccc-cccc-cccc-cccc-cccccccccccc"),
+            source_version=3,
+            institution=institution,
+            domain=domain,
+            canonical_url=f"https://{domain}/admissions",
+            title=f"Admissions {institution}",
+            section="Admissions",
+        ),
+        metadata={"language": "fr"},
+    )
+    search_service = FakeRAGSearchService([passage])
+    chain, provider = _chain(search_service)
+
+    result = asyncio.run(chain.run("Admission?"))
+
+    assert result.sources == [passage]
+    assert result.sources[0].source.canonical_url == f"https://{domain}/admissions"
+    assert '"kind": "web"' in provider.prompts[0]
+    assert f'"canonical_url": "https://{domain}/admissions"' in provider.prompts[0]
 
 
 def test_run_wraps_llm_provider_failures_using_existing_error_convention():
@@ -292,7 +369,7 @@ def test_run_propagates_prompt_construction_failures(monkeypatch):
     ])
     chain, provider = _chain(search_service)
 
-    def fail_prompt(_question, _passages):
+    def fail_prompt(_question, _passages, **_kwargs):
         raise ValueError("Prompt construction failed")
 
     monkeypatch.setattr(rag_chain, "build_rag_prompt", fail_prompt)

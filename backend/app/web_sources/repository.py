@@ -211,6 +211,104 @@ class WebSourceRepository:
         finally:
             session.close()
 
+    def search(
+        self,
+        query_vector: Sequence[float],
+        *,
+        limit: int = 10,
+        institution: Literal["IIT", "ISB"] | None = None,
+    ) -> list[dict[str, Any]]:
+        """Return current, indexed web chunks ordered by cosine similarity."""
+        if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 100:
+            raise WebSourceRepositoryError("search limit must be between 1 and 100")
+        if institution is not None and institution not in {"IIT", "ISB"}:
+            raise WebSourceRepositoryError("institution must be IIT or ISB")
+        if (
+            isinstance(query_vector, (str, bytes))
+            or not isinstance(query_vector, Sequence)
+            or len(query_vector) != VECTOR_DIMENSION
+        ):
+            raise WebSourceRepositoryError(
+                f"query embedding must contain exactly {VECTOR_DIMENSION} values"
+            )
+
+        vector: list[float] = []
+        for value in query_vector:
+            if (
+                isinstance(value, bool)
+                or not isinstance(value, (int, float))
+                or not math.isfinite(value)
+            ):
+                raise WebSourceRepositoryError(
+                    "query embedding values must be finite numbers"
+                )
+            vector.append(float(value))
+
+        clauses = [
+            "sources.status = 'indexed'",
+            "chunks.source_version = sources.content_version",
+        ]
+        params: dict[str, Any] = {
+            "query_vector": "[" + ",".join(repr(value) for value in vector) + "]",
+            "limit": limit,
+        }
+        if institution is not None:
+            clauses.append("sources.institution = :institution")
+            params["institution"] = institution
+
+        where = " AND ".join(clauses)
+        statement = text(
+            f"""
+            SELECT chunks.chunk_id, chunks.source_id, chunks.source_version,
+                   chunks.chunk_index, chunks.content, chunks.section_title,
+                   chunks.metadata, sources.institution, sources.domain,
+                   sources.canonical_url, sources.title,
+                   chunks.embedding <=> CAST(:query_vector AS vector) AS cosine_distance
+            FROM public.web_chunks AS chunks
+            JOIN public.web_sources AS sources
+              ON sources.id = chunks.source_id
+            WHERE {where}
+            ORDER BY chunks.embedding <=> CAST(:query_vector AS vector), chunks.chunk_id
+            LIMIT :limit
+            """
+        )
+
+        session = self._session_factory()
+        try:
+            rows = session.execute(statement, params).mappings().all()
+            return [
+                {
+                    "chunk_id": str(row["chunk_id"]),
+                    "chunk_index": row["chunk_index"],
+                    "text": row["content"],
+                    "score": 1.0 - float(row["cosine_distance"]),
+                    "source": {
+                        "kind": "web",
+                        "source_id": row["source_id"],
+                        "source_version": row["source_version"],
+                        "institution": row["institution"],
+                        "domain": row["domain"],
+                        "canonical_url": row["canonical_url"],
+                        "title": row["title"],
+                        "section": row["section_title"],
+                    },
+                    "metadata": (
+                        row["metadata"]
+                        if isinstance(row["metadata"], dict)
+                        else {}
+                    ),
+                }
+                for row in rows
+            ]
+        except Exception as error:
+            if _is_database_unavailable(error):
+                raise WebSourceDatabaseUnavailable(
+                    "could not search web chunks because PostgreSQL is unavailable"
+                ) from error
+            raise WebSourceRepositoryError("could not search web chunks") from error
+        finally:
+            session.close()
+
     @staticmethod
     def _source_record(source: WebSource, chunk_count: int) -> WebSourceRecord:
         return WebSourceRecord(

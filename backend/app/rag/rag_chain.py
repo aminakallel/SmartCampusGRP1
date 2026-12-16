@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any, Protocol
+from typing import Any, Literal, Protocol
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
@@ -16,6 +16,7 @@ from app.documents.search_schemas import (
 from app.llm.service import LLMService
 from app.rag.context_builder import build_context
 from app.rag.prompt_template import build_rag_prompt
+from app.rag.schemas import DocumentPassageProvenance, RAGPassage
 from app.rag.token_budget import (
     DEFAULT_MAX_CONTEXT_TOKENS,
     DEFAULT_RESERVED_TOKENS,
@@ -25,14 +26,15 @@ from app.rag.token_budget import (
 
 
 class DocumentSearcher(Protocol):
-    """The search interface required by the RAG chain."""
+    """The source-aware search interface required by the RAG chain."""
 
-    def search(
+    def search_rag(
         self,
         request: DocumentSearchRequest,
         *,
+        institution: Literal["IIT", "ISB"] | None = None,
         include_unpublished: bool = False,
-    ) -> DocumentSearchResponse:
+    ) -> list[RAGPassage]:
         ...
 
 
@@ -43,7 +45,7 @@ class RAGChainResult(BaseModel):
 
     question: str
     answer: str | None
-    sources: list[DocumentSearchResult]
+    sources: list[RAGPassage]
     retrieved_count: int = Field(ge=0)
     selected_count: int = Field(ge=0)
     estimated_prompt_tokens: int = Field(ge=0)
@@ -75,6 +77,7 @@ class RAGChain:
         threshold: float = 0.0,
         document_id: UUID | None = None,
         metadata_filter: dict[str, Any] | None = None,
+        conversation_context: str | None = None,
     ) -> RAGChainResult:
         """Return a grounded answer, or no answer when no source fits."""
         if not isinstance(question, str) or not question.strip():
@@ -109,18 +112,38 @@ class RAGChain:
             reserved_tokens=self.reserved_tokens,
         )
 
-        search_response = self.search_service.search(request)
-        if not isinstance(search_response, DocumentSearchResponse):
-            raise TypeError("search service must return a DocumentSearchResponse")
+        search_rag = getattr(self.search_service, "search_rag", None)
+        if callable(search_rag):
+            retrieved_passages = search_rag(request)
+            if not isinstance(retrieved_passages, list) or any(
+                not isinstance(passage, RAGPassage)
+                for passage in retrieved_passages
+            ):
+                raise TypeError("search_rag must return a list of RAGPassage objects")
+        else:
+            # Keep compatibility with existing document-only search adapters.
+            search_response = self.search_service.search(request)
+            if not isinstance(search_response, DocumentSearchResponse):
+                raise TypeError("search service must return a DocumentSearchResponse")
+            retrieved_passages = [
+                _document_result_to_rag_passage(result)
+                for result in search_response.results
+            ]
 
-        retrieved_passages = build_context(search_response.results)
+        retrieved_count = len(retrieved_passages)
+        retrieved_passages = build_context(retrieved_passages)
         selected_passages = select_passages(
             retrieved_passages,
             request.question,
             max_context_tokens=self.max_context_tokens,
             reserved_tokens=self.reserved_tokens,
+            conversation_context=conversation_context,
         )
-        prompt = build_rag_prompt(request.question, selected_passages)
+        prompt = build_rag_prompt(
+            request.question,
+            selected_passages,
+            conversation_context=conversation_context,
+        )
         estimated_prompt_tokens = estimate_tokens(prompt)
 
         if (
@@ -149,9 +172,27 @@ class RAGChain:
             question=original_question,
             answer=answer,
             sources=selected_passages,
-            retrieved_count=len(search_response.results),
+            retrieved_count=retrieved_count,
             selected_count=len(selected_passages),
             estimated_prompt_tokens=estimated_prompt_tokens,
             max_context_tokens=self.max_context_tokens,
             reserved_tokens=self.reserved_tokens,
         )
+
+
+def _document_result_to_rag_passage(result: DocumentSearchResult) -> RAGPassage:
+    return RAGPassage(
+        chunk_id=result.chunk_id,
+        chunk_index=result.chunk_index,
+        text=result.text,
+        score=result.score,
+        source=DocumentPassageProvenance(
+            kind="document",
+            document_id=result.document_id,
+            document_version=result.document_version,
+            page_start=result.page_start,
+            page_end=result.page_end,
+            section=result.section,
+        ),
+        metadata=result.metadata,
+    )

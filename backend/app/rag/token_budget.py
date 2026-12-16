@@ -8,9 +8,9 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 
-from app.documents.search_schemas import DocumentSearchResult
 from app.rag.context_builder import build_context
 from app.rag.prompt_template import build_rag_prompt
+from app.rag.schemas import RAGPassage
 
 
 DEFAULT_MAX_CONTEXT_TOKENS = 2048
@@ -31,24 +31,31 @@ def estimate_tokens(text: str) -> int:
     ) // _BYTES_PER_ESTIMATED_TOKEN
 
 
-def estimate_passage_tokens(passage: DocumentSearchResult) -> int:
-    """Estimate tokens in a passage's text, excluding prompt and JSON overhead."""
-    if not isinstance(passage, DocumentSearchResult):
-        raise TypeError("passage must be a DocumentSearchResult")
+def estimate_passage_tokens(passage: RAGPassage) -> int:
+    """Estimate tokens in the full serialized passage, including provenance."""
+    if not isinstance(passage, RAGPassage):
+        raise TypeError("passage must be a RAGPassage")
     if not isinstance(passage.text, str):
         raise TypeError("passage text must be a string")
-    return estimate_tokens(passage.text)
+    serialized_passage = passage.model_dump_json()
+    return estimate_tokens(serialized_passage)
 
 
 def estimate_prompt_tokens(
     question: str,
-    passages: Sequence[DocumentSearchResult],
+    passages: Sequence[RAGPassage],
+    *,
+    conversation_context: str | None = None,
 ) -> int:
     """Estimate the complete rendered RAG prompt, including serialized sources."""
     _validate_question(question)
     prepared_passages = build_context(passages)
     _validate_passage_texts(prepared_passages)
-    return _estimate_prompt_tokens(question, prepared_passages)
+    return _estimate_prompt_tokens(
+        question,
+        prepared_passages,
+        conversation_context=conversation_context,
+    )
 
 
 def available_passage_tokens(
@@ -56,22 +63,28 @@ def available_passage_tokens(
     *,
     max_context_tokens: int = DEFAULT_MAX_CONTEXT_TOKENS,
     reserved_tokens: int = DEFAULT_RESERVED_TOKENS,
+    conversation_context: str | None = None,
 ) -> int:
     """Return remaining source-payload capacity after prompt and reserve costs."""
     _validate_question(question)
     _validate_budgets(max_context_tokens, reserved_tokens)
 
-    prompt_overhead = _estimate_prompt_tokens(question, [])
+    prompt_overhead = _estimate_prompt_tokens(
+        question,
+        [],
+        conversation_context=conversation_context,
+    )
     return max(0, max_context_tokens - reserved_tokens - prompt_overhead)
 
 
 def select_passages(
-    passages: Sequence[DocumentSearchResult],
+    passages: Sequence[RAGPassage],
     question: str,
     *,
     max_context_tokens: int = DEFAULT_MAX_CONTEXT_TOKENS,
     reserved_tokens: int = DEFAULT_RESERVED_TOKENS,
-) -> list[DocumentSearchResult]:
+    conversation_context: str | None = None,
+) -> list[RAGPassage]:
     """Select complete passages in retrieval order within the estimated budget.
 
     Each candidate is checked against the full rendered prompt plus the reserved
@@ -84,12 +97,17 @@ def select_passages(
     prepared_passages = build_context(passages)
     _validate_passage_texts(prepared_passages)
 
-    selected: list[DocumentSearchResult] = []
+    selected: list[RAGPassage] = []
     
     for passage in prepared_passages:
         candidate = [*selected, passage]
         if (
-            _estimate_prompt_tokens(question, candidate) + reserved_tokens
+            _estimate_prompt_tokens(
+                question,
+                candidate,
+                conversation_context=conversation_context,
+            )
+            + reserved_tokens
             <= max_context_tokens
         ):
             selected.append(passage)
@@ -99,9 +117,17 @@ def select_passages(
 
 def _estimate_prompt_tokens(
     question: str,
-    passages: Sequence[DocumentSearchResult],
+    passages: Sequence[RAGPassage],
+    *,
+    conversation_context: str | None = None,
 ) -> int:
-    return estimate_tokens(build_rag_prompt(question, passages))
+    return estimate_tokens(
+        build_rag_prompt(
+            question,
+            passages,
+            conversation_context=conversation_context,
+        )
+    )
 
 
 def _validate_question(question: str) -> None:
@@ -121,7 +147,7 @@ def _validate_budgets(max_context_tokens: int, reserved_tokens: int) -> None:
         raise ValueError("reserved_tokens must not be negative")
 
 
-def _validate_passage_texts(passages: Sequence[DocumentSearchResult]) -> None:
+def _validate_passage_texts(passages: Sequence[RAGPassage]) -> None:
     for passage in passages:
         if not isinstance(passage.text, str):
             raise TypeError("passage text must be a string")

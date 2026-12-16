@@ -23,6 +23,7 @@ from app.auth.dependencies import get_user_repository  # noqa: E402
 from app.conversation_memory.repository import InMemoryMemoryRepository  # noqa: E402
 from app.conversation_memory.router import get_memory_service  # noqa: E402
 from app.conversation_memory.service import TemporaryMemoryService  # noqa: E402
+from app.conversation.router import get_conversation_rag_chain  # noqa: E402
 from app.llm.agents_provider import AgentsServiceProvider  # noqa: E402
 from app.llm.router import get_llm_service  # noqa: E402
 from app.llm.service import LLMService  # noqa: E402
@@ -112,6 +113,7 @@ def qa_stack(monkeypatch):
     backend_app.dependency_overrides[get_guest_session_store] = lambda: store
     backend_app.dependency_overrides[get_memory_service] = lambda: memory_service
     backend_app.dependency_overrides[get_llm_service] = lambda: llm_service
+    backend_app.dependency_overrides[get_conversation_rag_chain] = lambda: None
 
     with TestClient(backend_app) as client:
         yield client, ollama_client, memory_service, backend_app

@@ -3,7 +3,7 @@ from uuid import UUID
 
 import pytest
 
-from app.documents.search_schemas import DocumentSearchResult
+from app.rag.schemas import DocumentPassageProvenance, RAGPassage, WebPassageProvenance
 from app.rag.token_budget import (
     available_passage_tokens,
     estimate_passage_tokens,
@@ -21,25 +21,27 @@ def _passage(
     document_id: UUID | None = None,
     document_version: int = 1,
     metadata: dict[str, Any] | None = None,
-) -> DocumentSearchResult:
-    return DocumentSearchResult(
+) -> RAGPassage:
+    return RAGPassage(
         chunk_id=chunk_id,
-        document_id=document_id
-        or UUID("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"),
-        document_version=document_version,
         chunk_index=chunk_index,
         text=text,
-        page_start=chunk_index + 1,
-        page_end=chunk_index + 1,
-        section=f"Section {chunk_index}",
         score=0.9 - chunk_index / 100,
+        source=DocumentPassageProvenance(
+            kind="document",
+            document_id=document_id or UUID("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"),
+            document_version=document_version,
+            page_start=chunk_index + 1,
+            page_end=chunk_index + 1,
+            section=f"Section {chunk_index}",
+        ),
         metadata=metadata or {"category": "fictitious"},
     )
 
 
 def _total_budget(
     question: str,
-    passages: list[DocumentSearchResult],
+    passages: list[RAGPassage],
     reserved_tokens: int = 0,
 ) -> int:
     return estimate_prompt_tokens(question, passages) + reserved_tokens
@@ -171,8 +173,8 @@ def test_selected_passage_preserves_all_fields_and_metadata():
     )
 
     assert selected[0].model_dump(mode="json") == passage.model_dump(mode="json")
-    assert selected[0].document_id == passage.document_id
-    assert selected[0].document_version == passage.document_version
+    assert selected[0].source.document_id == passage.source.document_id
+    assert selected[0].source.document_version == passage.source.document_version
     assert selected[0].metadata == passage.metadata
 
 
@@ -198,7 +200,7 @@ def test_selection_does_not_mutate_original_passages_or_nested_metadata():
     assert passage.model_dump(mode="json") == original_data
 
 
-def test_empty_passage_text_is_safe_and_has_no_text_tokens():
+def test_empty_passage_text_still_counts_serialized_provenance():
     passage = _passage(chunk_id="chunk-1", text="", chunk_index=0)
     question = "Question?"
 
@@ -210,7 +212,7 @@ def test_empty_passage_text_is_safe_and_has_no_text_tokens():
     )
 
     assert [item.chunk_id for item in selected] == ["chunk-1"]
-    assert estimate_passage_tokens(passage) == 0
+    assert estimate_passage_tokens(passage) > 0
 
 
 def test_token_estimation_is_deterministic_for_multiple_languages():
@@ -270,3 +272,28 @@ def test_select_passages_rejects_passage_with_missing_text():
 
     with pytest.raises(TypeError, match="passage text"):
         select_passages([passage], "Question?", max_context_tokens=2048)
+
+
+def test_web_url_and_metadata_are_counted_in_complete_prompt_budget():
+    passage = RAGPassage(
+        chunk_id="web-chunk",
+        chunk_index=0,
+        text="Short passage.",
+        score=0.8,
+        source=WebPassageProvenance(
+            kind="web",
+            source_id=UUID("cccccccc-cccc-cccc-cccc-cccccccccccc"),
+            source_version=1,
+            institution="IIT",
+            domain="iit.example",
+            canonical_url="https://iit.example/" + "very-long-path/" * 30,
+            title="Official page",
+            section="Admissions",
+        ),
+        metadata={"description": "metadata-value-" * 30},
+    )
+
+    assert estimate_passage_tokens(passage) > estimate_tokens(passage.text)
+    assert estimate_prompt_tokens("Question?", [passage]) > estimate_prompt_tokens(
+        "Question?", []
+    )

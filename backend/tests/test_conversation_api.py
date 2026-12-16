@@ -1,5 +1,5 @@
 from datetime import datetime, timedelta, timezone
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 from fastapi.testclient import TestClient
@@ -7,10 +7,14 @@ from fastapi.testclient import TestClient
 from app.conversation_memory.repository import InMemoryMemoryRepository
 from app.conversation_memory.router import get_memory_service
 from app.conversation_memory.service import TemporaryMemoryService
+from app.conversation.router import get_conversation_rag_chain
 from app.llm.providers import LLMProvider
 from app.llm.router import get_llm_service
 from app.llm.service import LLMService
 from app.main import app
+from app.rag.rag_chain import RAGChain
+from app.rag.schemas import DocumentPassageProvenance, RAGPassage, WebPassageProvenance
+from app.rag.token_budget import estimate_prompt_tokens
 
 
 class FakeLLMProvider(LLMProvider):
@@ -27,6 +31,68 @@ class FakeLLMProvider(LLMProvider):
         return "Reponse simulee par le LLM"
 
 
+class FakePassageSearcher:
+    def __init__(self, passages):
+        self.passages = passages
+
+    def search_rag(self, _request):
+        return self.passages
+
+
+def _api_web_passage(institution, *, chunk_id="web-chunk", section="Admissions"):
+    domain = f"{institution.lower()}.example"
+    return RAGPassage(
+        chunk_id=chunk_id,
+        chunk_index=0,
+        text=f"Official information from {institution}.",
+        score=0.9,
+        source=WebPassageProvenance(
+            kind="web",
+            source_id=UUID(
+                "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"
+                if institution == "IIT"
+                else "cccccccc-cccc-cccc-cccc-cccccccccccc"
+            ),
+            source_version=2,
+            institution=institution,
+            domain=domain,
+            canonical_url=f"https://{domain}/admissions",
+            title=f"Admissions {institution}",
+            section=section,
+        ),
+        metadata={"internal": "must not be exposed"},
+    )
+
+
+def _api_document_passage(*, chunk_id="document-chunk", page_start=2, page_end=3):
+    return RAGPassage(
+        chunk_id=chunk_id,
+        chunk_index=0,
+        text="Published document content.",
+        score=0.88,
+        source=DocumentPassageProvenance(
+            kind="document",
+            document_id=UUID("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb"),
+            document_version=4,
+            page_start=page_start,
+            page_end=page_end,
+            section="Admissions",
+        ),
+        metadata={"internal": "must not be exposed"},
+    )
+
+
+def _install_rag_chain(provider, passages, *, max_context_tokens=2048):
+    chain = RAGChain(
+        FakePassageSearcher(passages),
+        LLMService(provider=provider),
+        max_context_tokens=max_context_tokens,
+        reserved_tokens=0,
+    )
+    app.dependency_overrides[get_conversation_rag_chain] = lambda: chain
+    return chain
+
+
 @pytest.fixture
 def client():
     memory_service = TemporaryMemoryService(
@@ -38,6 +104,7 @@ def client():
 
     app.dependency_overrides[get_memory_service] = lambda: memory_service
     app.dependency_overrides[get_llm_service] = lambda: llm_service
+    app.dependency_overrides[get_conversation_rag_chain] = lambda: None
 
     with TestClient(app) as test_client:
         yield test_client, memory_service, llm_provider
@@ -61,6 +128,7 @@ def test_api_answers_catalogue_question_without_waiting_for_llm(client):
     assert response.json()["session_id"] == session_id
     assert "formations publiées" in response.json()["response"]
     assert "Génie Informatique" in response.json()["response"]
+    assert response.json()["sources"] == []
     assert llm_provider.prompts == []
 
     memory = memory_service.get_memory(session_id)
@@ -353,6 +421,8 @@ def test_api_answers_greeting_and_check_in_without_prompt_echo(client):
     assert greeting.json()["response"].startswith("Bonjour !")
     assert check_in.json()["response"].startswith("Ça va bien")
     assert arabizi_greeting.json()["response"].startswith("Bonjour !")
+    assert greeting.json()["sources"] == []
+    assert check_in.json()["sources"] == []
     assert llm_provider.prompts == []
 
 
@@ -463,6 +533,7 @@ def test_api_llm_error_does_not_save_exchange():
 
     app.dependency_overrides[get_memory_service] = lambda: memory_service
     app.dependency_overrides[get_llm_service] = lambda: llm_service
+    app.dependency_overrides[get_conversation_rag_chain] = lambda: None
     session_id = str(uuid4())
 
     try:
@@ -511,6 +582,123 @@ def test_api_answers_tariffs_preinscription_and_thanks_without_waiting_for_llm(c
     )
     assert thanks_res.status_code == 200
     assert "Avec plaisir" in thanks_res.json()["response"]
+    assert thanks_res.json()["sources"] == []
+    assert llm_provider.prompts == []
+
+
+@pytest.mark.parametrize("institution", ["IIT", "ISB"])
+def test_api_exposes_web_source_fields_without_internal_metadata(client, institution):
+    test_client, _memory, llm_provider = client
+    _install_rag_chain(llm_provider, [_api_web_passage(institution)])
+
+    response = test_client.post(
+        "/api/v1/conversation/message",
+        json={"message": "Question neutre?"},
+    )
+
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["response"] == "Reponse simulee par le LLM"
+    assert payload["sources"] == [
+        {
+            "kind": "web",
+            "institution": institution,
+            "title": f"Admissions {institution}",
+            "canonical_url": f"https://{institution.lower()}.example/admissions",
+            "domain": f"{institution.lower()}.example",
+            "section": "Admissions",
+            "source_id": (
+                "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"
+                if institution == "IIT"
+                else "cccccccc-cccc-cccc-cccc-cccccccccccc"
+            ),
+            "source_version": 2,
+        }
+    ]
+    assert "metadata" not in str(payload["sources"])
+    assert "internal" not in str(payload["sources"])
+
+
+def test_api_exposes_document_source_fields(client):
+    test_client, _memory, llm_provider = client
+    _install_rag_chain(llm_provider, [_api_document_passage()])
+
+    response = test_client.post(
+        "/api/v1/conversation/message",
+        json={"message": "Question neutre?"},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["sources"] == [
+        {
+            "kind": "document",
+            "document_id": "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb",
+            "document_version": 4,
+            "page_start": 2,
+            "page_end": 3,
+            "section": "Admissions",
+        }
+    ]
+
+
+def test_api_deduplicates_sources_and_keeps_useful_page_and_section_details(client):
+    test_client, _memory, llm_provider = client
+    _install_rag_chain(
+        llm_provider,
+        [
+            _api_web_passage("IIT", chunk_id="web-1", section="Admissions"),
+            _api_web_passage("IIT", chunk_id="web-2", section="Requirements"),
+            _api_document_passage(chunk_id="doc-1", page_start=2, page_end=3),
+            _api_document_passage(chunk_id="doc-2", page_start=5, page_end=6),
+            _api_web_passage("ISB", chunk_id="web-isb"),
+        ],
+    )
+
+    response = test_client.post(
+        "/api/v1/conversation/message",
+        json={"message": "Question neutre?"},
+    )
+
+    assert response.status_code == 200
+    sources = response.json()["sources"]
+    assert [source["kind"] for source in sources] == ["web", "document", "web"]
+    assert sources[0]["section"] == "Admissions; Requirements"
+    assert sources[1]["page_start"] == 2
+    assert sources[1]["page_end"] == 6
+
+
+def test_api_does_not_expose_passage_excluded_by_context_budget(client):
+    test_client, _memory, llm_provider = client
+    question = "Question neutre?"
+    selected = _api_document_passage(chunk_id="selected")
+    excluded = _api_web_passage("ISB", chunk_id="excluded")
+    excluded.text = "Long passage. " * 1000
+    _install_rag_chain(
+        llm_provider,
+        [selected, excluded],
+        max_context_tokens=estimate_prompt_tokens(question, [selected]),
+    )
+
+    response = test_client.post(
+        "/api/v1/conversation/message",
+        json={"message": question},
+    )
+
+    assert response.status_code == 200
+    assert [source["kind"] for source in response.json()["sources"]] == ["document"]
+
+
+def test_api_returns_empty_source_list_when_rag_finds_no_passage(client):
+    test_client, _memory, llm_provider = client
+    _install_rag_chain(llm_provider, [])
+
+    response = test_client.post(
+        "/api/v1/conversation/message",
+        json={"message": "Question neutre?"},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["sources"] == []
     assert llm_provider.prompts == []
 
 

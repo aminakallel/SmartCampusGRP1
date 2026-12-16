@@ -3,7 +3,7 @@ from uuid import UUID
 
 import pytest
 
-from app.documents.search_schemas import DocumentSearchResult
+from app.rag.schemas import DocumentPassageProvenance, RAGPassage, WebPassageProvenance
 from app.rag.context_builder import build_context
 from app.rag.prompt_template import build_rag_prompt
 
@@ -20,17 +20,20 @@ def _passage(
     section: str | None,
     score: float,
     metadata: dict[str, Any],
-) -> DocumentSearchResult:
-    return DocumentSearchResult(
+) -> RAGPassage:
+    return RAGPassage(
         chunk_id=chunk_id,
-        document_id=document_id,
-        document_version=document_version,
         chunk_index=chunk_index,
         text=text,
-        page_start=page_start,
-        page_end=page_end,
-        section=section,
         score=score,
+        source=DocumentPassageProvenance(
+            kind="document",
+            document_id=document_id,
+            document_version=document_version,
+            page_start=page_start,
+            page_end=page_end,
+            section=section,
+        ),
         metadata=metadata,
     )
 
@@ -98,11 +101,11 @@ def test_build_context_preserves_order_and_document_provenance():
         "chunk-2",
         "chunk-1",
     ]
-    assert [passage.document_id for passage in prepared_passages] == [
-        first_passage.document_id,
-        second_passage.document_id,
+    assert [passage.source.document_id for passage in prepared_passages] == [
+        first_passage.source.document_id,
+        second_passage.source.document_id,
     ]
-    assert [passage.document_version for passage in prepared_passages] == [2, 4]
+    assert [passage.source.document_version for passage in prepared_passages] == [2, 4]
     assert [passage.metadata for passage in prepared_passages] == [
         {"source": "first-document"},
         {"source": "second-document"},
@@ -132,6 +135,32 @@ def test_build_context_copies_metadata_without_mutating_input():
     prepared_passage.metadata["nested"]["value"] = "changed"
 
     assert passage.model_dump(mode="json") == original_data
+
+
+@pytest.mark.parametrize("institution,domain", [("IIT", "iit.example"), ("ISB", "isb.example")])
+def test_build_context_preserves_web_provenance(institution, domain):
+    passage = RAGPassage(
+        chunk_id="web-chunk",
+        chunk_index=3,
+        text="Official website passage.",
+        score=0.91,
+        source=WebPassageProvenance(
+            kind="web",
+            source_id=UUID("cccccccc-cccc-cccc-cccc-cccccccccccc"),
+            source_version=4,
+            institution=institution,
+            domain=domain,
+            canonical_url=f"https://{domain}/admissions",
+            title=f"Admissions {institution}",
+            section="Admissions",
+        ),
+        metadata={"language": "fr"},
+    )
+
+    prepared = build_context([passage])
+
+    assert prepared[0].model_dump(mode="json") == passage.model_dump(mode="json")
+    assert prepared[0].source.canonical_url == f"https://{domain}/admissions"
 
 
 @pytest.mark.parametrize(

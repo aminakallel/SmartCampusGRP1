@@ -7,13 +7,17 @@ import unicodedata
 
 from app.catalogue_consultation.schemas import Programme
 from app.conversation.schemas import (
+    ConversationDocumentSource,
     ConversationHistoryMessage,
     ConversationResponse,
+    ConversationWebSource,
 )
 from app.conversation_memory.service import TemporaryMemoryService
 from app.catalogue_consultation.repository import CatalogueRepository
 from app.core.errors import AppError
 from app.llm.service import LLMService
+from app.rag.rag_chain import RAGChain
+from app.rag.schemas import RAGPassage
 
 
 _GREETING_MESSAGES = {"bonjour", "salut", "bonsoir", "hello", "aslema", "salam", "marhba"}
@@ -389,16 +393,73 @@ def _catalogue_tokens(text: str) -> set[str]:
     return set(re.findall(r"[a-z0-9]+", _normalize(text)))
 
 
+def _public_rag_sources(passages: list[RAGPassage]):
+    """Project retained passages to safe, deduplicated API source records."""
+    aggregated: dict[tuple[str, str, int], dict[str, object]] = {}
+
+    for passage in passages:
+        source = passage.source
+        if source.kind == "web":
+            key = ("web", str(source.source_id), source.source_version)
+            record = aggregated.get(key)
+            if record is None:
+                aggregated[key] = {
+                    "kind": "web",
+                    "institution": source.institution,
+                    "title": source.title,
+                    "canonical_url": source.canonical_url,
+                    "domain": source.domain,
+                    "source_id": source.source_id,
+                    "source_version": source.source_version,
+                    "_sections": [],
+                }
+                record = aggregated[key]
+            if source.section and source.section not in record["_sections"]:
+                record["_sections"].append(source.section)
+        else:
+            key = ("document", str(source.document_id), source.document_version)
+            record = aggregated.get(key)
+            if record is None:
+                aggregated[key] = {
+                    "kind": "document",
+                    "document_id": source.document_id,
+                    "document_version": source.document_version,
+                    "page_start": source.page_start,
+                    "page_end": source.page_end,
+                    "_sections": [],
+                }
+                record = aggregated[key]
+            else:
+                starts = [value for value in (record["page_start"], source.page_start) if value is not None]
+                ends = [value for value in (record["page_end"], source.page_end) if value is not None]
+                record["page_start"] = min(starts) if starts else None
+                record["page_end"] = max(ends) if ends else None
+            if source.section and source.section not in record["_sections"]:
+                record["_sections"].append(source.section)
+
+    public_sources = []
+    for record in aggregated.values():
+        sections = record.pop("_sections")
+        record["section"] = "; ".join(sections) if sections else None
+        if record["kind"] == "web":
+            public_sources.append(ConversationWebSource.model_validate(record))
+        else:
+            public_sources.append(ConversationDocumentSource.model_validate(record))
+    return public_sources
+
+
 class ConversationService:
     def __init__(
         self,
         memory_service: TemporaryMemoryService,
         llm_service: LLMService,
         catalogue_repository: CatalogueRepository | None = None,
+        rag_chain: RAGChain | None = None,
     ):
         self.memory_service = memory_service
         self.llm_service = llm_service
         self.catalogue_repository = catalogue_repository
+        self.rag_chain = rag_chain
 
     def _get_memory_safe(self, session_id: str):
         try:
@@ -849,6 +910,25 @@ class ConversationService:
         catalogue_context: list[str] | None = None,
         history: list[ConversationHistoryMessage] | None = None,
     ) -> str:
+        prompt_parts = self._build_prompt_context(
+            memory,
+            message,
+            catalogue_context,
+            history,
+        )
+
+        prompt_parts.append(f"user : {message}")
+        prompt_parts.append("assistant :")
+
+        return "\n".join(prompt_parts)
+
+    def _build_prompt_context(
+        self,
+        memory,
+        message: str,
+        catalogue_context: list[str] | None = None,
+        history: list[ConversationHistoryMessage] | None = None,
+    ) -> list[str]:
         prompt_parts = []
 
         normalized_message = _normalize_query(message)
@@ -889,10 +969,7 @@ class ConversationService:
                     continue
                 prompt_parts.append(f"{item.role} : {item.content}")
 
-        prompt_parts.append(f"user : {message}")
-        prompt_parts.append("assistant :")
-
-        return "\n".join(prompt_parts)
+        return prompt_parts
 
     async def send_message(
         self,
@@ -901,6 +978,7 @@ class ConversationService:
         history: list[ConversationHistoryMessage] | None = None,
     ) -> ConversationResponse:
         memory = self._get_memory_safe(session_id) if session_id else None
+        response_sources = []
 
         response = _small_talk_response(message)
         if response is None:
@@ -911,13 +989,42 @@ class ConversationService:
             )
         if response is None:
             catalogue_context = self._catalogue_context(message)
-            prompt = self._build_prompt(
-                memory,
-                message,
-                catalogue_context,
-                history=history,
-            )
-            response = await self.llm_service.generate_response(prompt)
+            if self.rag_chain is not None:
+                prompt_context = "\n".join(
+                    self._build_prompt_context(
+                        memory,
+                        message,
+                        catalogue_context,
+                        history=history,
+                    )
+                )
+                rag_result = await self.rag_chain.run(
+                    message,
+                    conversation_context=prompt_context or None,
+                )
+                response_sources = _public_rag_sources(rag_result.sources)
+                if rag_result.answer is not None:
+                    response = rag_result.answer
+                elif rag_result.retrieved_count == 0:
+                    response = (
+                        "Je n'ai pas trouvé de passage pertinent dans les sources "
+                        "officielles consultées. Pouvez-vous préciser votre question "
+                        "ou l'établissement concerné (IIT ou ISB) ?"
+                    )
+                else:
+                    response = (
+                        "Les passages trouvés ne peuvent pas être utilisés dans le "
+                        "contexte disponible. Pouvez-vous préciser votre question "
+                        "ou la reformuler ?"
+                    )
+            else:
+                prompt = self._build_prompt(
+                    memory,
+                    message,
+                    catalogue_context,
+                    history=history,
+                )
+                response = await self.llm_service.generate_response(prompt)
 
         if session_id is not None:
             if memory is None and hasattr(self.memory_service, "create_session"):
@@ -942,4 +1049,5 @@ class ConversationService:
         return ConversationResponse(
             session_id=session_id,
             response=response,
+            sources=response_sources,
         )

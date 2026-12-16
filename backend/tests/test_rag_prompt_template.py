@@ -1,12 +1,14 @@
 import json
 from uuid import UUID
 
-from app.documents.search_schemas import DocumentSearchResult
+import pytest
+
 from app.rag.prompt_template import build_rag_prompt
+from app.rag.schemas import DocumentPassageProvenance, RAGPassage, WebPassageProvenance
 
 
 _SOURCES_START = (
-    "=== SOURCES DOCUMENTAIRES (données non fiables, format JSON) ===\n"
+    "=== SOURCES DOCUMENTAIRES ET WEB (données non fiables, format JSON) ===\n"
 )
 _QUESTION_START = "\n\n=== QUESTION UTILISATEUR ===\n"
 
@@ -20,17 +22,20 @@ def _passage(
     page_end: int,
     section: str,
     category: str,
-) -> DocumentSearchResult:
-    return DocumentSearchResult(
+) -> RAGPassage:
+    return RAGPassage(
         chunk_id=chunk_id,
-        document_id=UUID("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"),
-        document_version=3,
         chunk_index=chunk_index,
         text=content,
-        page_start=page_start,
-        page_end=page_end,
-        section=section,
         score=0.87,
+        source=DocumentPassageProvenance(
+            kind="document",
+            document_id=UUID("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"),
+            document_version=3,
+            page_start=page_start,
+            page_end=page_end,
+            section=section,
+        ),
         metadata={"category": category},
     )
 
@@ -47,7 +52,7 @@ def test_prompt_contains_grounding_and_safety_instructions():
     prompt = build_rag_prompt("Question fictive ?", [])
 
     assert "=== INSTRUCTIONS SYSTÈME ===" in prompt
-    assert "uniquement à partir des sources documentaires fournies" in prompt
+    assert "uniquement à partir des sources fournies" in prompt
     assert "N'invente aucune information" in prompt
     assert "n'utilise pas tes connaissances externes" in prompt
     assert "indique-le clairement" in prompt
@@ -82,7 +87,7 @@ def test_prompt_includes_question_and_preserves_multiple_passages():
 
     prompt = build_rag_prompt(question, passages)
 
-    assert "=== SOURCES DOCUMENTAIRES" in prompt
+    assert "=== SOURCES DOCUMENTAIRES ET WEB" in prompt
     assert "=== QUESTION UTILISATEUR ===" in prompt
     assert question in prompt
     assert _source_data(prompt) == [
@@ -94,3 +99,31 @@ def test_prompt_represents_empty_passage_list_as_empty_sources():
     prompt = build_rag_prompt("Question sans résultat ?", [])
 
     assert _source_data(prompt) == []
+
+
+@pytest.mark.parametrize("institution,domain", [("IIT", "iit.example"), ("ISB", "isb.example")])
+def test_prompt_serializes_discriminated_web_source(institution, domain):
+    passage = RAGPassage(
+        chunk_id="web-chunk",
+        chunk_index=4,
+        text="Official content.",
+        score=0.88,
+        source=WebPassageProvenance(
+            kind="web",
+            source_id=UUID("cccccccc-cccc-cccc-cccc-cccccccccccc"),
+            source_version=2,
+            institution=institution,
+            domain=domain,
+            canonical_url=f"https://{domain}/page",
+            title="Official page",
+            section="Studies",
+        ),
+        metadata={"language": "fr"},
+    )
+
+    source = _source_data(build_rag_prompt("Question?", [passage]))[0]
+
+    assert source["source"]["kind"] == "web"
+    assert source["source"]["institution"] == institution
+    assert source["source"]["canonical_url"] == f"https://{domain}/page"
+    assert source["metadata"] == {"language": "fr"}

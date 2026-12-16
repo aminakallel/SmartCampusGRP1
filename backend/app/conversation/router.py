@@ -19,6 +19,9 @@ from app.conversation_memory.service import TemporaryMemoryService
 from app.llm.service import LLMService
 from app.core.config import Settings, get_settings
 from app.db.database import get_db
+from app.documents.router import get_document_search_service
+from app.documents.search_service import DocumentSearchService
+from app.rag.rag_chain import RAGChain
 
 
 router = APIRouter(
@@ -41,15 +44,24 @@ def get_chat_catalogue_repository(
     return PostgresCatalogueRepository(db)
 
 
+def get_conversation_rag_chain(
+    search_service: DocumentSearchService = Depends(get_document_search_service),
+    llm_service: LLMService = Depends(get_llm_service),
+) -> RAGChain:
+    return RAGChain(search_service=search_service, llm_service=llm_service)
+
+
 def get_conversation_service(
     memory_service: TemporaryMemoryService = Depends(get_memory_service),
     llm_service: LLMService = Depends(get_llm_service),
     catalogue_repository: CatalogueRepository = Depends(get_chat_catalogue_repository),
+    rag_chain: RAGChain = Depends(get_conversation_rag_chain),
 ) -> ConversationService:
     return ConversationService(
         memory_service=memory_service,
         llm_service=llm_service,
         catalogue_repository=catalogue_repository,
+        rag_chain=rag_chain,
     )
 
 
