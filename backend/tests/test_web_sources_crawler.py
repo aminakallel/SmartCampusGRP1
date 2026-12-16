@@ -557,3 +557,37 @@ def test_timeouts_are_reported_without_aborting_the_crawl():
 
     assert result.pages == ()
     assert any(failure.code == "timeout" for failure in result.failures)
+
+
+def test_redirect_preserves_trailing_slash():
+    requested: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requested.append(request.url.path)
+
+        if request.url.path == "/robots.txt":
+            return _response(request, 404)
+
+        if request.url.path == "/a-propos":
+            return _response(request, 301, **{"location": "/a-propos/"})
+
+        if request.url.path == "/a-propos/":
+            return _response(
+                request,
+                200,
+                "<html><title>A propos</title></html>",
+                **{"content-type": "text/html"},
+            )
+
+        return _response(request, 404)
+
+    result = asyncio.run(
+        _crawler(handler).crawl(["https://iit.tn/a-propos"])
+    )
+
+    assert len(result.pages) == 1
+    assert result.pages[0].title == "A propos"
+    assert "/a-propos/" in requested
+    assert not any(
+        failure.code == "redirect_loop" for failure in result.failures
+    )

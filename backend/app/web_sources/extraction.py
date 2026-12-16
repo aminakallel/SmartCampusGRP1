@@ -163,6 +163,7 @@ def normalize_url(
     *,
     base_url: str | None = None,
     allow_http_upgrade: bool = True,
+    preserve_trailing_slash: bool = False,
 ) -> str | None:
     """Normalize an allowed public URL; return None for unsafe or unsupported URLs.
 
@@ -219,11 +220,14 @@ def normalize_url(
     decoded_path = unquote(parsed.path or "/")
     if "\\" in decoded_path:
         return None
+    had_trailing_slash = decoded_path.endswith("/")
     path = posixpath.normpath(decoded_path)
     if not path.startswith("/"):
         path = f"/{path}"
     if path != "/":
         path = path.rstrip("/")
+        if preserve_trailing_slash and had_trailing_slash:
+            path += "/"
     if any(
         segment.lower() in _PRIVATE_PATH_SEGMENTS
         for segment in path.split("/")
@@ -354,8 +358,6 @@ class _PageParser(HTMLParser):
         self.heading_parts = []
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
-        self._record_link(tag, attrs)
-
         if self.skip_stack:
             if tag not in _VOID_TAGS:
                 self.skip_stack.append(tag)
@@ -364,6 +366,8 @@ class _PageParser(HTMLParser):
             if tag not in _VOID_TAGS:
                 self.skip_stack.append(tag)
             return
+
+        self._record_link(tag, attrs)
 
         if self.title_depth and tag != "title":
             self.title_depth = 0
@@ -431,6 +435,14 @@ def extract_html_page(html_text: str, response_url: str) -> ExtractedPage:
     normalized_response_url = normalize_url(response_url, allow_http_upgrade=False)
     if normalized_response_url is None:
         raise ValueError("response_url is outside the allowed HTTPS sites")
+
+    # Recover malformed HTML containing a nested, unclosed title tag.
+    html_text = re.sub(
+        r"(?is)(<title\b[^>]*>.*?)<title\b[^>]*>",
+        r"\1</title>",
+        html_text,
+        count=1,
+    )
 
     parser = _PageParser(normalized_response_url)
     parser.feed(html_text)

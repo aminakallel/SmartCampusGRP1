@@ -316,6 +316,7 @@ class WebCrawler:
                         location,
                         base_url=current_url,
                         allow_http_upgrade=False,
+                        preserve_trailing_slash=True,
                     )
                     if next_url is None:
                         raise _CrawlError("unsafe_redirect")
@@ -354,7 +355,11 @@ class WebCrawler:
         raise _CrawlError("too_many_redirects")
 
     async def _validate_public_url(self, url: str) -> str:
-        normalized = normalize_url(url, allow_http_upgrade=False)
+        normalized = normalize_url(
+            url,
+            allow_http_upgrade=False,
+            preserve_trailing_slash=True,
+        )
         if normalized is None:
             raise _CrawlError("unsafe_url")
         host = urlsplit(normalized).hostname

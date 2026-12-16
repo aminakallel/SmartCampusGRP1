@@ -25,6 +25,7 @@ def test_extracts_public_page_content_and_discovers_internal_and_pdf_links():
           <script>document.write("not page text")</script>
           <style>.hidden { display: none; }</style>
         </main>
+        <footer><a href="/contact-address">Contact address</a></footer>
       </body>
     </html>
     """
@@ -39,7 +40,6 @@ def test_extracts_public_page_content_and_discovers_internal_and_pdf_links():
     assert "not page text" not in page.text
     assert "display: none" not in page.text
     assert page.internal_links == (
-        "https://iit.tn/menu",
         "https://iit.tn/programs",
         "https://isb.tn/",
     )
