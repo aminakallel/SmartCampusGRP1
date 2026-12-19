@@ -13,6 +13,7 @@ from app.documents.search_schemas import (
     DocumentSearchResult,
 )
 from app.documents.vector_repository import VectorChunkRepository
+from app.rag.rrf import DEFAULT_RRF_K, reciprocal_rank_fusion
 from app.rag.schemas import DocumentPassageProvenance, RAGPassage
 from app.web_sources.repository import WebSourceRepository
 
@@ -104,7 +105,7 @@ class DocumentSearchService:
         institution: Literal["IIT", "ISB"] | None = None,
         include_unpublished: bool = False,
     ) -> list[RAGPassage]:
-        """Search document and web passages with one shared E5 query vector."""
+        """Fuse document/web semantic and lexical rankings using RRF."""
         query_vector = self._embed_query(request.question)
 
         document_rows = self.repository.search(
@@ -120,8 +121,20 @@ class DocumentSearchService:
             limit=request.top_k,
             institution=institution,
         )
+        document_lexical_rows = self.repository.search_fts(
+            request.question,
+            limit=request.top_k,
+            document_id=request.document_id,
+            metadata_filter=request.metadata_filter,
+            include_unpublished=include_unpublished,
+        )
+        web_lexical_rows = self.web_repository.search_fts(
+            request.question,
+            limit=request.top_k,
+            institution=institution,
+        )
 
-        passages = [
+        document_vector_passages = [
             RAGPassage(
                 chunk_id=str(row["chunk_id"]),
                 chunk_index=row["chunk_index"],
@@ -143,25 +156,53 @@ class DocumentSearchService:
             )
             for row in document_rows
         ]
-        passages.extend(
+        web_vector_passages = [
             RAGPassage.model_validate(row)
             for row in web_rows
             if float(row["score"]) >= request.threshold
-        )
-
-        passages.sort(
-            key=lambda passage: (
-                -passage.score,
-                passage.source.kind,
-                str(
-                    passage.source.document_id
-                    if isinstance(passage.source, DocumentPassageProvenance)
-                    else passage.source.source_id
+        ]
+        document_lexical_passages = [
+            RAGPassage(
+                chunk_id=str(row["chunk_id"]),
+                chunk_index=row["chunk_index"],
+                text=row["content"],
+                score=0.0,
+                source=DocumentPassageProvenance(
+                    kind="document",
+                    document_id=row["document_id"],
+                    document_version=row["document_version"],
+                    page_start=row["page_start"],
+                    page_end=row["page_end"],
+                    section=row["section"],
                 ),
-                passage.chunk_id,
+                metadata=(row["metadata"] if isinstance(row["metadata"], dict) else {}),
             )
+            for row in document_lexical_rows
+        ]
+        web_lexical_passages = [
+            RAGPassage.model_validate(
+                {
+                    **{
+                        key: value
+                        for key, value in row.items()
+                        if key != "lexical_rank"
+                    },
+                    "score": 0.0,
+                }
+            )
+            for row in web_lexical_rows
+        ]
+
+        fused = reciprocal_rank_fusion(
+            (
+                document_vector_passages,
+                web_vector_passages,
+                document_lexical_passages,
+                web_lexical_passages,
+            ),
+            k=DEFAULT_RRF_K,
         )
-        return passages[: request.top_k]
+        return [passage for passage, _rrf_score in fused[: request.top_k]]
 
     def _embed_query(self, question: str) -> list[float]:
         embeddings = self.embedding_provider.embed_queries([question])

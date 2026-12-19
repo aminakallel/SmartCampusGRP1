@@ -18,6 +18,7 @@ from sqlalchemy.exc import DBAPIError, InterfaceError, OperationalError
 from sqlalchemy.orm import Session
 
 from app.documents.embeddings import ChunkEmbedding
+from app.documents.lexical import normalize_arabizi_query
 from app.documents.vector_repository import VECTOR_DIMENSION
 from app.web_sources.extraction import ExtractedPage
 from app.web_sources.lease import WebSourceLease, WebSourceLeaseLost, require_lease_ownership
@@ -306,6 +307,159 @@ class WebSourceRepository:
                     "could not search web chunks because PostgreSQL is unavailable"
                 ) from error
             raise WebSourceRepositoryError("could not search web chunks") from error
+        finally:
+            session.close()
+
+    def search_fts(
+        self,
+        query: str,
+        *,
+        limit: int = 10,
+        institution: Literal["IIT", "ISB"] | None = None,
+    ) -> list[dict[str, Any]]:
+        """Return current web chunks, using broad simple FTS only as fallback."""
+        if not isinstance(query, str) or not query.strip():
+            raise WebSourceRepositoryError("search query must not be empty")
+        if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 100:
+            raise WebSourceRepositoryError("search limit must be between 1 and 100")
+        if institution is not None and institution not in {"IIT", "ISB"}:
+            raise WebSourceRepositoryError("institution must be IIT or ISB")
+
+        clauses = [
+            "sources.status = 'indexed'",
+            "chunks.source_version = sources.content_version",
+        ]
+        normalized_query = normalize_arabizi_query(query)
+        if not normalized_query:
+            return []
+        params: dict[str, Any] = {
+            "normalized_query": normalized_query,
+            "simple_or_query": " | ".join(normalized_query.split()),
+            "limit": limit,
+        }
+        if institution is not None:
+            clauses.append("sources.institution = :institution")
+            params["institution"] = institution
+        query_filters = " AND ".join(clauses)
+
+        branches = []
+        query_variants = (
+            ("french", "french", "websearch_to_tsquery('french', :normalized_query)"),
+            ("english", "english", "websearch_to_tsquery('english', :normalized_query)"),
+            ("simple", "simple", "websearch_to_tsquery('simple', :normalized_query)"),
+        )
+        for language, config, tsquery in query_variants:
+            vector = (
+                "(setweight(to_tsvector("
+                f"'{config}'::regconfig, public.hybrid_unaccent(chunks.content)"
+                "), 'A') || setweight(to_tsvector("
+                f"'{config}'::regconfig, "
+                "public.hybrid_unaccent(coalesce(chunks.section_title, ''))"
+                "), 'B'))"
+            )
+            branches.append(f"""
+                SELECT chunks.chunk_id, chunks.source_id,
+                       chunks.source_version, chunks.chunk_index,
+                       chunks.content, chunks.section_title, chunks.metadata,
+                       sources.institution, sources.domain,
+                       sources.canonical_url, sources.title,
+                       '{language}' AS language,
+                       ts_rank_cd({vector}, {tsquery}, 32) AS lexical_score
+                FROM public.web_chunks AS chunks
+                JOIN public.web_sources AS sources
+                  ON sources.id = chunks.source_id
+                WHERE numnode({tsquery}) > 0
+                  AND {vector} @@ {tsquery}
+                  AND {query_filters}
+            """)
+
+        fallback_vector = (
+            "(setweight(to_tsvector('simple'::regconfig, "
+            "public.hybrid_unaccent(chunks.content)), 'A') || "
+            "setweight(to_tsvector('simple'::regconfig, "
+            "public.hybrid_unaccent(coalesce(chunks.section_title, ''))), 'B'))"
+        )
+        fallback_query = "to_tsquery('simple', :simple_or_query)"
+        fallback_branch = f"""
+            SELECT chunks.chunk_id, chunks.source_id,
+                   chunks.source_version, chunks.chunk_index,
+                   chunks.content, chunks.section_title, chunks.metadata,
+                   sources.institution, sources.domain,
+                   sources.canonical_url, sources.title,
+                   'simple_any' AS language,
+                   ts_rank_cd({fallback_vector}, {fallback_query}, 32)
+                       AS lexical_score
+            FROM public.web_chunks AS chunks
+            JOIN public.web_sources AS sources
+              ON sources.id = chunks.source_id
+            WHERE numnode({fallback_query}) > 0
+              AND {fallback_vector} @@ {fallback_query}
+              AND {query_filters}
+              AND NOT EXISTS (SELECT 1 FROM strict_matches)
+        """
+
+        statement = text(f"""
+            WITH strict_matches AS ({' UNION ALL '.join(branches)}),
+            fallback_matches AS ({fallback_branch}),
+            matched AS (
+                SELECT * FROM strict_matches
+                UNION ALL
+                SELECT * FROM fallback_matches
+            ), ranked AS (
+                SELECT matched.*,
+                       row_number() OVER (
+                           PARTITION BY language
+                           ORDER BY lexical_score DESC, chunk_id
+                       ) AS language_rank
+                FROM matched
+            )
+            SELECT chunk_id, source_id, source_version, chunk_index, content,
+                   section_title, metadata, institution, domain, canonical_url,
+                   title, min(language_rank) AS lexical_rank
+            FROM ranked
+            GROUP BY chunk_id, source_id, source_version, chunk_index, content,
+                     section_title, metadata, institution, domain, canonical_url,
+                     title
+            ORDER BY lexical_rank, chunk_id
+            LIMIT :limit
+        """)
+
+        session = self._session_factory()
+        try:
+            rows = session.execute(statement, params).mappings().all()
+            return [
+                {
+                    "chunk_id": str(row["chunk_id"]),
+                    "chunk_index": row["chunk_index"],
+                    "text": row["content"],
+                    # No vector score exists on lexical-only results. The
+                    # service maps this to the documented neutral sentinel 0.
+                    "score": None,
+                    "source": {
+                        "kind": "web",
+                        "source_id": row["source_id"],
+                        "source_version": row["source_version"],
+                        "institution": row["institution"],
+                        "domain": row["domain"],
+                        "canonical_url": row["canonical_url"],
+                        "title": row["title"],
+                        "section": row["section_title"],
+                    },
+                    "metadata": (
+                        row["metadata"]
+                        if isinstance(row["metadata"], dict)
+                        else {}
+                    ),
+                    "lexical_rank": int(row["lexical_rank"]),
+                }
+                for row in rows
+            ]
+        except Exception as error:
+            if _is_database_unavailable(error):
+                raise WebSourceDatabaseUnavailable(
+                    "could not search web chunks lexically because PostgreSQL is unavailable"
+                ) from error
+            raise WebSourceRepositoryError("could not search web chunks lexically") from error
         finally:
             session.close()
 
