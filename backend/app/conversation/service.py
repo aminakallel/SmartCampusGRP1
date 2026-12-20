@@ -423,6 +423,7 @@ def _public_rag_sources(passages: list[RAGPassage]):
                 aggregated[key] = {
                     "kind": "document",
                     "document_id": source.document_id,
+                    "title": source.title,
                     "document_version": source.document_version,
                     "page_start": source.page_start,
                     "page_end": source.page_end,
@@ -430,6 +431,8 @@ def _public_rag_sources(passages: list[RAGPassage]):
                 }
                 record = aggregated[key]
             else:
+                if not record["title"] and source.title:
+                    record["title"] = source.title
                 starts = [value for value in (record["page_start"], source.page_start) if value is not None]
                 ends = [value for value in (record["page_end"], source.page_end) if value is not None]
                 record["page_start"] = min(starts) if starts else None

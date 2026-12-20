@@ -77,7 +77,15 @@ def build_chat_messages(
             if item.get("content", "").strip()
         ]
         if cleaned and cleaned[0]["role"] == "system":
-            return cleaned
+            if cleaned[0]["content"] == system_prompt:
+                return cleaned
+            return [
+                {
+                    "role": "system",
+                    "content": system_prompt + "\n\n" + cleaned[0]["content"],
+                },
+                *cleaned[1:],
+            ]
         return [{"role": "system", "content": system_prompt}, *cleaned]
 
     if prompt is None or not prompt.strip():

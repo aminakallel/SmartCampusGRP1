@@ -15,12 +15,12 @@ from app.documents.search_schemas import (
 )
 from app.llm.service import LLMService
 from app.rag.context_builder import build_context
-from app.rag.prompt_template import build_rag_prompt
+from app.rag.prompt_template import build_rag_messages, build_rag_prompt
 from app.rag.schemas import DocumentPassageProvenance, RAGPassage
 from app.rag.token_budget import (
     DEFAULT_MAX_CONTEXT_TOKENS,
     DEFAULT_RESERVED_TOKENS,
-    estimate_tokens,
+    estimate_prompt_tokens,
     select_passages,
 )
 
@@ -105,11 +105,13 @@ class RAGChain:
 
         # Validate budget settings before retrieval; the fixed prompt cost is
         # included again with each candidate passage during selection.
+        token_counter = getattr(self.llm_service, "count_message_tokens", None)
         select_passages(
             [],
             request.question,
             max_context_tokens=self.max_context_tokens,
             reserved_tokens=self.reserved_tokens,
+            token_counter=token_counter if callable(token_counter) else None,
         )
 
         search_rag = getattr(self.search_service, "search_rag", None)
@@ -138,13 +140,19 @@ class RAGChain:
             max_context_tokens=self.max_context_tokens,
             reserved_tokens=self.reserved_tokens,
             conversation_context=conversation_context,
+            token_counter=token_counter if callable(token_counter) else None,
         )
-        prompt = build_rag_prompt(
+        messages = build_rag_messages(
             request.question,
             selected_passages,
             conversation_context=conversation_context,
         )
-        estimated_prompt_tokens = estimate_tokens(prompt)
+        estimated_prompt_tokens = estimate_prompt_tokens(
+            request.question,
+            selected_passages,
+            conversation_context=conversation_context,
+            token_counter=token_counter if callable(token_counter) else None,
+        )
 
         if (
             selected_passages
@@ -159,7 +167,17 @@ class RAGChain:
 
         answer: str | None = None
         if selected_passages:
-            generated_answer = await self.llm_service.generate_response(prompt)
+            generate_messages = getattr(self.llm_service, "generate_messages", None)
+            if callable(generate_messages):
+                generated_answer = await generate_messages(messages)
+            else:
+                # Compatibility for existing injected LLM service adapters.
+                prompt = build_rag_prompt(
+                    request.question,
+                    selected_passages,
+                    conversation_context=conversation_context,
+                )
+                generated_answer = await self.llm_service.generate_response(prompt)
             if not isinstance(generated_answer, str) or not generated_answer.strip():
                 raise AppError(
                     502,
@@ -189,6 +207,7 @@ def _document_result_to_rag_passage(result: DocumentSearchResult) -> RAGPassage:
         source=DocumentPassageProvenance(
             kind="document",
             document_id=result.document_id,
+            title=result.document_title,
             document_version=result.document_version,
             page_start=result.page_start,
             page_end=result.page_end,

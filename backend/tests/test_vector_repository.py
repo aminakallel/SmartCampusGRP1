@@ -89,10 +89,12 @@ def test_search_uses_exact_cosine_distance_and_parameterized_filters():
     )
 
     statement, params = session.calls[0]
-    assert "embedding <=> CAST(:query_vector AS vector)" in statement
-    assert "ORDER BY embedding <=>" in statement
+    assert "ORDER BY chunks.embedding <=>" in statement
     assert "JOIN public.documents_officiels AS documents" in statement
     assert "documents.version = chunks.document_version" in statement
+    assert "documents.titre AS document_title" in statement
+    assert "LEFT JOIN public.document_processing_states AS processing" in statement
+    assert "processing.status IS NULL OR processing.status = 'indexed'" in statement
     assert "metadata @> CAST(:metadata_filter AS jsonb)" in statement
     assert params["document_id"] == document_id
     assert params["metadata_filter"] == '{"language": "fr"}'
@@ -139,6 +141,25 @@ def test_search_admin_can_include_unpublished_documents():
     assert "documents.statut IN ('PUBLIE', 'BROUILLON')" in statement
 
 
+def test_lexical_search_keeps_current_published_processing_state_and_title():
+    session = _Session()
+
+    VectorChunkRepository(session).search_fts(
+        "admission requirements",
+        document_id=UUID("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"),
+        metadata_filter={"category": "admission"},
+    )
+
+    statement, params = session.calls[0]
+    assert "LEFT JOIN public.document_processing_states AS processing" in statement
+    assert "processing.status IS NULL OR processing.status = 'indexed'" in statement
+    assert "documents.titre AS document_title" in statement
+    assert "documents.version = chunks.document_version" in statement
+    assert "documents.statut = 'PUBLIE'" in statement
+    assert "metadata @> CAST(:metadata_filter AS jsonb)" in statement
+    assert params["document_id"] == UUID("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa")
+
+
 def test_search_applies_similarity_threshold_before_limit():
     session = _Session()
 
@@ -149,7 +170,7 @@ def test_search_applies_similarity_threshold_before_limit():
     )
 
     statement, params = session.calls[0]
-    assert "(1 - (embedding <=> CAST(:query_vector AS vector))) >= :min_similarity" in statement
+    assert "(1 - (chunks.embedding <=> CAST(:query_vector AS vector))) >= :min_similarity" in statement
     assert params["min_similarity"] == 0.65
     assert params["limit"] == 5
 

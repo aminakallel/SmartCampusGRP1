@@ -37,6 +37,10 @@ class ObsoleteDocumentVersion(DocumentProcessingError):
     """The requested document version is no longer current or was deleted."""
 
 
+class ProcessingStateUpdateError(DocumentProcessingError):
+    """The vector replacement could not transition atomically to indexed."""
+
+
 @dataclass(frozen=True)
 class ProcessingOutcome:
     status: ProcessingStatus
@@ -148,25 +152,12 @@ class DocumentProcessingService:
             repository_rows = self._repository_rows(chunk_result.chunks, embeddings)
 
             stage = "repository"
-            indexed_count = self._replace_vector_index_if_current(snapshot, repository_rows)
-
-            stage = "indexed_state"
-            state_updated = self._set_processing_state(
+            indexed_count = self._replace_vector_index_if_current(
                 snapshot,
-                status="indexed",
+                repository_rows,
                 extraction_status=extraction_status,
                 warnings=warnings,
-                error_code=None,
             )
-            if not state_updated:
-                return ProcessingOutcome(
-                    status="failed",
-                    started=True,
-                    indexed_chunks=0,
-                    extraction_status=extraction_status,
-                    warnings=warnings,
-                    error_code="document_deleted_or_superseded",
-                )
             return ProcessingOutcome(
                 status="indexed",
                 started=True,
@@ -188,6 +179,21 @@ class DocumentProcessingService:
                 extraction_status=extraction_status,
                 warnings=warnings,
                 error_code="document_deleted_or_superseded",
+            )
+        except ProcessingStateUpdateError:
+            self._set_processing_state(
+                snapshot,
+                status="failed",
+                extraction_status=extraction_status,
+                warnings=warnings,
+                error_code="state_update_failed",
+            )
+            return ProcessingOutcome(
+                status="failed",
+                started=True,
+                extraction_status=extraction_status,
+                warnings=warnings,
+                error_code="state_update_failed",
             )
         except Exception:
             error_code = {
@@ -371,28 +377,59 @@ class DocumentProcessingService:
         self,
         snapshot: _DocumentSnapshot,
         repository_rows: Sequence[Mapping[str, Any]],
+        *,
+        extraction_status: str | None,
+        warnings: Sequence[str],
     ) -> int:
-        """Lock/check the current document in the same transaction as vector replacement."""
+        """Commit vector rows and the indexed state atomically for one version."""
         with self.session_factory() as repository_session:
-            document = repository_session.scalar(
-                select(OfficialDocument)
-                .where(OfficialDocument.id == snapshot.document_id)
-                .with_for_update()
-            )
-            if (
-                document is None
-                or document.version != snapshot.version
-                or document.empreinte_sha256 != snapshot.sha256
-            ):
-                raise ObsoleteDocumentVersion("document version is no longer current")
-            repository = self.repository_factory(repository_session)
-            # VectorChunkRepository owns the transaction commit/rollback. It uses
-            # this same session, so the row lock protects the delete + insert.
-            return repository.replace_document(
-                snapshot.document_id,
-                snapshot.version,
-                repository_rows,
-            )
+            with repository_session.begin():
+                document = repository_session.scalar(
+                    select(OfficialDocument)
+                    .where(OfficialDocument.id == snapshot.document_id)
+                    .with_for_update()
+                )
+                if (
+                    document is None
+                    or document.version != snapshot.version
+                    or document.empreinte_sha256 != snapshot.sha256
+                ):
+                    raise ObsoleteDocumentVersion("document version is no longer current")
+                repository = self.repository_factory(repository_session)
+                indexed_count = repository.replace_document(
+                    snapshot.document_id,
+                    snapshot.version,
+                    repository_rows,
+                    commit=False,
+                )
+                try:
+                    state_result = repository_session.execute(
+                        update(DocumentProcessingState)
+                        .where(
+                            DocumentProcessingState.document_id == snapshot.document_id,
+                            DocumentProcessingState.document_version == snapshot.version,
+                            DocumentProcessingState.source_sha256 == snapshot.sha256,
+                            DocumentProcessingState.status == "processing",
+                        )
+                        .values(
+                            status="indexed",
+                            extraction_status=extraction_status,
+                            warnings=list(warnings),
+                            error_code=None,
+                            finished_at=func.now(),
+                            updated_at=func.now(),
+                        )
+                        .returning(DocumentProcessingState.status)
+                    )
+                except Exception as exc:
+                    raise ProcessingStateUpdateError(
+                        "document processing state could not be updated"
+                    ) from exc
+                if state_result.one_or_none() is None:
+                    raise ProcessingStateUpdateError(
+                        "document processing state changed before indexing completed"
+                    )
+                return indexed_count
 
     @staticmethod
     def _repository_rows(

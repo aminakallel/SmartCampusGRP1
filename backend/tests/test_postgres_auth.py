@@ -1,10 +1,17 @@
 """Persistence integration test; requires TEST_DATABASE_URL and SA-17 migration."""
 
 import os
+from uuid import uuid4
 
 import pytest
+from fastapi.testclient import TestClient
 
 from tests.postgres_target import validate_test_database_url
+from app.auth.dependencies import get_user_repository
+from app.core.config import get_settings
+from app.auth.postgres_repository import PostgresUserRepository
+from app.main import create_app
+
 
 _RAW_TEST_DATABASE_URL = os.environ.get("TEST_DATABASE_URL", "").strip()
 TEST_DATABASE_URL = (
@@ -17,13 +24,6 @@ pytestmark = pytest.mark.skipif(
     reason="Set TEST_DATABASE_URL to the isolated 127.0.0.1:55433/smartcampus_test database",
 )
 
-from uuid import uuid4
-
-from fastapi.testclient import TestClient
-
-from app.auth.dependencies import get_user_repository
-from app.auth.postgres_repository import PostgresUserRepository
-from app.main import create_app
 
 def test_registration_survives_new_repository_and_authenticates_against_sql(monkeypatch):
     assert TEST_DATABASE_URL is not None
@@ -31,6 +31,7 @@ def test_registration_survives_new_repository_and_authenticates_against_sql(monk
     monkeypatch.setenv("AUTH_USE_IN_MEMORY", "false")
     monkeypatch.setenv("JWT_SECRET", "test-only-secret-with-at-least-32-bytes")
     monkeypatch.setenv("JWT_ISSUER", "smartcampus-postgres-tests")
+    get_settings.cache_clear()
     get_user_repository.cache_clear()
 
     repository = PostgresUserRepository(TEST_DATABASE_URL)
@@ -72,4 +73,5 @@ def test_registration_survives_new_repository_and_authenticates_against_sql(monk
         persisted = repository.find_by_email(email)
         if persisted:
             repository.delete(persisted.id)
+        get_settings.cache_clear()
         get_user_repository.cache_clear()

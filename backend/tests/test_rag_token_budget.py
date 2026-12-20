@@ -217,8 +217,8 @@ def test_empty_passage_text_still_counts_serialized_provenance():
 
 def test_token_estimation_is_deterministic_for_multiple_languages():
     assert estimate_tokens("hello") == 2
-    assert estimate_tokens("été") == 2
-    assert estimate_tokens("مرحبا") == 4
+    assert estimate_tokens("été") == 4
+    assert estimate_tokens("مرحبا") == 8
     assert estimate_tokens("مرحبا") == estimate_tokens("مرحبا")
     assert estimate_tokens("") == 0
 

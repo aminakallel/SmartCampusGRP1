@@ -73,6 +73,7 @@ def _api_document_passage(*, chunk_id="document-chunk", page_start=2, page_end=3
         source=DocumentPassageProvenance(
             kind="document",
             document_id=UUID("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb"),
+            title="Guide officiel",
             document_version=4,
             page_start=page_start,
             page_end=page_end,
@@ -633,6 +634,7 @@ def test_api_exposes_document_source_fields(client):
         {
             "kind": "document",
             "document_id": "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb",
+            "title": "Guide officiel",
             "document_version": 4,
             "page_start": 2,
             "page_end": 3,

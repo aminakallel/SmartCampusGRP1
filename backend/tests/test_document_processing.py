@@ -128,6 +128,23 @@ def _service(tmp_path, monkeypatch, *, extraction=None, provider=None, repositor
         "_set_processing_state",
         lambda snapshot, **values: state_updates.append((snapshot, values)) or True,
     )
+
+    def persist_index_and_state(snapshot, rows, *, extraction_status, warnings):
+        repository = repository_factory(None)
+        count = repository.replace_document(snapshot.document_id, snapshot.version, rows)
+        state_updates.append((snapshot, {
+            "status": "indexed",
+            "extraction_status": extraction_status,
+            "warnings": tuple(warnings),
+            "error_code": None,
+        }))
+        return count
+
+    monkeypatch.setattr(
+        service,
+        "_replace_vector_index_if_current",
+        persist_index_and_state,
+    )
     return service, document, calls, rows_box, state_updates
 
 

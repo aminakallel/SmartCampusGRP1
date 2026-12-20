@@ -225,7 +225,12 @@ class PostgresConversationAttachmentRepository:
 
     def attach(self, session_id: UUID, account_id: UUID, now: datetime) -> AttachmentResult:
         before = self._persistence.read_session(session_id)
-        attached = self._persistence.attach_session(session_id, account_id)
+        try:
+            attached = self._persistence.attach_session(session_id, account_id)
+        except GuestSessionOwnershipConflict as exc:
+            raise GuestContextAlreadyClaimed(str(exc)) from exc
+        except LookupError as exc:
+            raise GuestContextNotFound(str(exc)) from exc
         memory = self._persistence.get_memory(session_id)
         if memory is None:
             raise GuestContextNotFound("Guest conversation not found or expired")

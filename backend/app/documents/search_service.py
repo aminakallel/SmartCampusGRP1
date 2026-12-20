@@ -61,6 +61,7 @@ class DocumentSearchService:
         """Return relevant passages without generating an LLM answer."""
 
         query_vector = self._embed_query(request.question)
+        embedding_model = self._embedding_model_id()
 
         rows = self.repository.search(
             query_vector,
@@ -69,12 +70,14 @@ class DocumentSearchService:
             metadata_filter=request.metadata_filter,
             min_similarity=request.threshold,
             include_unpublished=include_unpublished,
+            embedding_model=embedding_model,
         )
 
         results = [
             DocumentSearchResult(
                 chunk_id=str(row["chunk_id"]),
                 document_id=row["document_id"],
+                document_title=row.get("document_title"),
                 document_version=row["document_version"],
                 chunk_index=row["chunk_index"],
                 text=row["content"],
@@ -107,6 +110,7 @@ class DocumentSearchService:
     ) -> list[RAGPassage]:
         """Fuse document/web semantic and lexical rankings using RRF."""
         query_vector = self._embed_query(request.question)
+        embedding_model = self._embedding_model_id()
 
         document_rows = self.repository.search(
             query_vector,
@@ -115,11 +119,13 @@ class DocumentSearchService:
             metadata_filter=request.metadata_filter,
             min_similarity=request.threshold,
             include_unpublished=include_unpublished,
+            embedding_model=embedding_model,
         )
         web_rows = self.web_repository.search(
             query_vector,
             limit=request.top_k,
             institution=institution,
+            embedding_model=embedding_model,
         )
         document_lexical_rows = self.repository.search_fts(
             request.question,
@@ -143,6 +149,7 @@ class DocumentSearchService:
                 source=DocumentPassageProvenance(
                     kind="document",
                     document_id=row["document_id"],
+                    title=row.get("document_title"),
                     document_version=row["document_version"],
                     page_start=row["page_start"],
                     page_end=row["page_end"],
@@ -170,6 +177,7 @@ class DocumentSearchService:
                 source=DocumentPassageProvenance(
                     kind="document",
                     document_id=row["document_id"],
+                    title=row.get("document_title"),
                     document_version=row["document_version"],
                     page_start=row["page_start"],
                     page_end=row["page_end"],
@@ -216,3 +224,7 @@ class DocumentSearchService:
             raise EmbeddingContractError("The query embedding must contain exactly 768 values.")
 
         return query_vector
+
+    def _embedding_model_id(self) -> str | None:
+        model_id = getattr(self.embedding_provider, "model_id", None)
+        return model_id.strip() if isinstance(model_id, str) and model_id.strip() else None

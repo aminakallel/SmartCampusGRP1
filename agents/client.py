@@ -32,6 +32,7 @@ class LLMConfig:
     temperature: float = 0.2
     top_p: float = 0.9
     max_tokens: int = 350
+    num_ctx: int = int(os.getenv("LLM_CONTEXT_WINDOW_TOKENS", "2048"))
     timeout_seconds: int = int(os.getenv("LLM_TIMEOUT_SECONDS", "90"))
     system_prompt: str = SYSTEM_PROMPT
 
@@ -46,6 +47,7 @@ class LLMConfig:
                 "temperature": self.temperature,
                 "top_p": self.top_p,
                 "num_predict": self.max_tokens,
+                "num_ctx": self.num_ctx,
             },
         }
 

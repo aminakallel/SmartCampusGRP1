@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import httpx
 
-from app.llm.providers import LLMProvider
+from app.llm.providers import LLMMessage, LLMProvider
 
 DEFAULT_SYSTEM_PROMPT = (
     "Tu es l'assistant officiel d'orientation universitaire de SmartCampus AI "
@@ -29,6 +29,8 @@ DEFAULT_SYSTEM_PROMPT = (
 
 class OllamaLLMProvider(LLMProvider):
     """Provider qui communique directement avec le serveur Ollama (/api/chat)."""
+
+    supports_structured_messages = True
 
     def __init__(
         self,
@@ -68,12 +70,29 @@ class OllamaLLMProvider(LLMProvider):
         return self._client, False
 
     async def generate(self, prompt: str) -> str:
+        return await self.generate_messages([
+            {"role": "system", "content": DEFAULT_SYSTEM_PROMPT},
+            {"role": "user", "content": prompt},
+        ])
+
+    async def generate_messages(self, messages: list[LLMMessage]) -> str:
+        supplied_system = "\n\n".join(
+            message["content"] for message in messages if message["role"] == "system"
+        )
+        system_content = DEFAULT_SYSTEM_PROMPT
+        if supplied_system and supplied_system != DEFAULT_SYSTEM_PROMPT:
+            system_content += "\n\n" + supplied_system
+        chat_messages = [
+            {"role": "system", "content": system_content},
+            *[
+                {"role": message["role"], "content": message["content"]}
+                for message in messages
+                if message["role"] != "system"
+            ],
+        ]
         payload = {
             "model": self.model,
-            "messages": [
-                {"role": "system", "content": DEFAULT_SYSTEM_PROMPT},
-                {"role": "user", "content": prompt},
-            ],
+            "messages": chat_messages,
             "stream": False,
             "keep_alive": "30m",
             "options": {

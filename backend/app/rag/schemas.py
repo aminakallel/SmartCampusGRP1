@@ -15,6 +15,7 @@ class DocumentPassageProvenance(BaseModel):
 
     kind: Literal["document"]
     document_id: UUID
+    title: str | None = None
     document_version: int = Field(ge=1)
     page_start: int | None = Field(default=None, ge=1)
     page_end: int | None = Field(default=None, ge=1)

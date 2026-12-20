@@ -218,12 +218,17 @@ class WebSourceRepository:
         *,
         limit: int = 10,
         institution: Literal["IIT", "ISB"] | None = None,
+        embedding_model: str | None = None,
     ) -> list[dict[str, Any]]:
         """Return current, indexed web chunks ordered by cosine similarity."""
         if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 100:
             raise WebSourceRepositoryError("search limit must be between 1 and 100")
         if institution is not None and institution not in {"IIT", "ISB"}:
             raise WebSourceRepositoryError("institution must be IIT or ISB")
+        if embedding_model is not None and (
+            not isinstance(embedding_model, str) or not embedding_model.strip()
+        ):
+            raise WebSourceRepositoryError("embedding model must not be blank")
         if (
             isinstance(query_vector, (str, bytes))
             or not isinstance(query_vector, Sequence)
@@ -249,10 +254,14 @@ class WebSourceRepository:
             "sources.status = 'indexed'",
             "chunks.source_version = sources.content_version",
         ]
+        if embedding_model is not None:
+            clauses.append("chunks.embedding_model = :embedding_model")
         params: dict[str, Any] = {
             "query_vector": "[" + ",".join(repr(value) for value in vector) + "]",
             "limit": limit,
         }
+        if embedding_model is not None:
+            params["embedding_model"] = embedding_model
         if institution is not None:
             clauses.append("sources.institution = :institution")
             params["institution"] = institution

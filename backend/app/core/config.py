@@ -95,6 +95,8 @@ class Settings(BaseSettings):
     smtp_from_email: str = "no-reply@smartcampus.local"
     smtp_use_tls: bool = True
     llm_timeout_seconds: float = Field(default=90.0, gt=0, le=180)
+    llm_context_window_tokens: int = Field(default=2048, gt=700, le=131072)
+    llm_tokenizer_name: str | None = None
     agents_base_url: str = "http://127.0.0.1:8001"
     ollama_base_url: str = "http://127.0.0.1:11434"
     ollama_model: str = "mistral:instruct"
@@ -130,6 +132,14 @@ class Settings(BaseSettings):
         if normalized not in ALLOWED_LLM_PROVIDERS:
             raise ValueError("LLM_PROVIDER must be 'mock', 'agents', or 'ollama'")
         return normalized
+
+    @field_validator("llm_tokenizer_name", mode="before")
+    @classmethod
+    def normalize_llm_tokenizer_name(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        normalized = value.strip()
+        return normalized or None
 
     @field_validator("jwt_secret_key")
     @classmethod

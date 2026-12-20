@@ -43,6 +43,8 @@ class VectorChunkRepository:
         document_id: UUID,
         document_version: int,
         chunks: Sequence[Mapping[str, Any]],
+        *,
+        commit: bool = True,
     ) -> int:
         """Atomically replace all indexed versions of a document."""
         if isinstance(document_version, bool) or document_version < 1:
@@ -87,7 +89,8 @@ class VectorChunkRepository:
                          :page_start, :page_end, :section, :embedding_model,
                          CAST(:metadata AS jsonb), CAST(:embedding AS vector))
                 """), prepared)
-            self.session.commit()
+            if commit:
+                self.session.commit()
         except Exception:
             self.session.rollback()
             raise
@@ -127,6 +130,7 @@ class VectorChunkRepository:
         metadata_filter: Mapping[str, Any] | None = None,
         min_similarity: float | None = None,
         include_unpublished: bool = False,
+        embedding_model: str | None = None,
     ) -> list[dict[str, Any]]:
         if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 100:
             raise VectorRepositoryError("search limit must be between 1 and 100")
@@ -141,16 +145,27 @@ class VectorChunkRepository:
 
         if not isinstance(include_unpublished, bool):
             raise VectorRepositoryError("include_unpublished must be a boolean")
+        if embedding_model is not None and (
+            not isinstance(embedding_model, str) or not embedding_model.strip()
+        ):
+            raise VectorRepositoryError("embedding model must not be blank")
 
         vector = _checked_vector(query_vector)
         clauses = ["documents.statut IN ('PUBLIE', 'BROUILLON')"] if include_unpublished else [
             "documents.statut = 'PUBLIE'"
         ]
+        clauses.append(
+            "(processing.status IS NULL OR processing.status = 'indexed')"
+        )
+        if embedding_model is not None:
+            clauses.append("chunks.embedding_model = :embedding_model")
 
         params: dict[str, Any] = {
             "query_vector": "[" + ",".join(repr(value) for value in vector) + "]",
             "limit": limit,
         }
+        if embedding_model is not None:
+            params["embedding_model"] = embedding_model
 
         if document_id is not None:
             clauses.append("chunks.document_id = :document_id")
@@ -166,22 +181,28 @@ class VectorChunkRepository:
 
         if min_similarity is not None:
             clauses.append(
-                "(1 - (embedding <=> CAST(:query_vector AS vector))) >= :min_similarity"
+                "(1 - (chunks.embedding <=> CAST(:query_vector AS vector))) >= :min_similarity"
             )
             params["min_similarity"] = float(min_similarity)
 
         where = "WHERE " + " AND ".join(clauses)
 
         rows = self.session.execute(text(f"""
-            SELECT chunk_id, document_id, document_version, chunk_index, content,
-                   page_start, page_end, section, embedding_model, metadata,
-                   embedding <=> CAST(:query_vector AS vector) AS cosine_distance
+        SELECT chunks.chunk_id, chunks.document_id, chunks.document_version,
+               chunks.chunk_index, chunks.content,
+               documents.titre AS document_title,
+               chunks.page_start, chunks.page_end, chunks.section,
+               chunks.embedding_model, chunks.metadata,
+               chunks.embedding <=> CAST(:query_vector AS vector) AS cosine_distance
             FROM public.document_chunks AS chunks
             JOIN public.documents_officiels AS documents
               ON documents.id = chunks.document_id
              AND documents.version = chunks.document_version
+            LEFT JOIN public.document_processing_states AS processing
+              ON processing.document_id = chunks.document_id
+             AND processing.document_version = chunks.document_version
             {where}
-            ORDER BY embedding <=> CAST(:query_vector AS vector), chunk_id
+            ORDER BY chunks.embedding <=> CAST(:query_vector AS vector), chunks.chunk_id
             LIMIT :limit
         """), params).mappings().all()
         return [dict(row) for row in rows]
@@ -214,6 +235,9 @@ class VectorChunkRepository:
         clauses = ["documents.statut IN ('PUBLIE', 'BROUILLON')"] if include_unpublished else [
             "documents.statut = 'PUBLIE'"
         ]
+        clauses.append(
+            "(processing.status IS NULL OR processing.status = 'indexed')"
+        )
         normalized_query = normalize_arabizi_query(query)
         if not normalized_query:
             return []
@@ -249,6 +273,7 @@ class VectorChunkRepository:
             )
             branches.append(f"""
                 SELECT chunks.chunk_id, chunks.document_id,
+                       documents.titre AS document_title,
                        chunks.document_version, chunks.chunk_index,
                        chunks.content, chunks.page_start, chunks.page_end,
                        chunks.section, chunks.embedding_model, chunks.metadata,
@@ -258,6 +283,9 @@ class VectorChunkRepository:
                 JOIN public.documents_officiels AS documents
                   ON documents.id = chunks.document_id
                  AND documents.version = chunks.document_version
+                LEFT JOIN public.document_processing_states AS processing
+                  ON processing.document_id = chunks.document_id
+                 AND processing.document_version = chunks.document_version
                 WHERE numnode({tsquery}) > 0
                   AND {vector} @@ {tsquery}
                   AND {query_filters}
@@ -272,6 +300,7 @@ class VectorChunkRepository:
         fallback_query = "to_tsquery('simple', :simple_or_query)"
         fallback_branch = f"""
             SELECT chunks.chunk_id, chunks.document_id,
+                   documents.titre AS document_title,
                    chunks.document_version, chunks.chunk_index,
                    chunks.content, chunks.page_start, chunks.page_end,
                    chunks.section, chunks.embedding_model, chunks.metadata,
@@ -282,6 +311,9 @@ class VectorChunkRepository:
             JOIN public.documents_officiels AS documents
               ON documents.id = chunks.document_id
              AND documents.version = chunks.document_version
+            LEFT JOIN public.document_processing_states AS processing
+              ON processing.document_id = chunks.document_id
+             AND processing.document_version = chunks.document_version
             WHERE numnode({fallback_query}) > 0
               AND {fallback_vector} @@ {fallback_query}
               AND {query_filters}
@@ -303,11 +335,11 @@ class VectorChunkRepository:
                        ) AS language_rank
                 FROM matched
             )
-            SELECT chunk_id, document_id, document_version, chunk_index,
+            SELECT chunk_id, document_id, document_title, document_version, chunk_index,
                    content, page_start, page_end, section, embedding_model,
                    metadata, min(language_rank) AS lexical_rank
             FROM ranked
-            GROUP BY chunk_id, document_id, document_version, chunk_index,
+            GROUP BY chunk_id, document_id, document_title, document_version, chunk_index,
                      content, page_start, page_end, section, embedding_model,
                      metadata
             ORDER BY lexical_rank, chunk_id

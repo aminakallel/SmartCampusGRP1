@@ -6,10 +6,11 @@ should pass its context limit and reserve explicitly.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 
 from app.rag.context_builder import build_context
-from app.rag.prompt_template import build_rag_prompt
+from app.llm.providers import LLMMessage
+from app.rag.prompt_template import build_rag_messages
 from app.rag.schemas import RAGPassage
 
 
@@ -17,18 +18,32 @@ DEFAULT_MAX_CONTEXT_TOKENS = 2048
 # Reserves about 632 tokens for the current Ollama prompt and output defaults,
 # plus margin.
 DEFAULT_RESERVED_TOKENS = 700
-_BYTES_PER_ESTIMATED_TOKEN = 3
+_MESSAGE_OVERHEAD_TOKENS = 16
 
 
 def estimate_tokens(text: str) -> int:
-    """Estimate ceil(UTF-8 byte length / 3); this is not an exact tokenizer."""
+    """Fallback heuristic: ASCII chars / 3, other Unicode chars * 1.5.
+
+    This is conservative for many ordinary inputs, but cannot guarantee a safe
+    upper bound for every tokenizer or text shape. Configure the matching local
+    tokenizer for model-specific counts.
+    """
     if not isinstance(text, str):
         raise TypeError("text must be a string")
 
-    encoded_length = len(text.encode("utf-8"))
-    return (
-        encoded_length + _BYTES_PER_ESTIMATED_TOKEN - 1
-    ) // _BYTES_PER_ESTIMATED_TOKEN
+    ascii_characters = sum(character.isascii() for character in text)
+    unicode_characters = len(text) - ascii_characters
+    estimate = ascii_characters / 3 + unicode_characters * 1.5
+    return int(estimate + 0.999999)
+
+
+def estimate_messages_tokens(messages: Sequence[LLMMessage]) -> int:
+    """Fallback estimate for chat roles, content and provider framing overhead."""
+    return sum(
+        estimate_tokens(message["role"] + message["content"])
+        + _MESSAGE_OVERHEAD_TOKENS
+        for message in messages
+    )
 
 
 def estimate_passage_tokens(passage: RAGPassage) -> int:
@@ -46,6 +61,7 @@ def estimate_prompt_tokens(
     passages: Sequence[RAGPassage],
     *,
     conversation_context: str | None = None,
+    token_counter: Callable[[Sequence[LLMMessage]], int | None] | None = None,
 ) -> int:
     """Estimate the complete rendered RAG prompt, including serialized sources."""
     _validate_question(question)
@@ -55,6 +71,7 @@ def estimate_prompt_tokens(
         question,
         prepared_passages,
         conversation_context=conversation_context,
+        token_counter=token_counter,
     )
 
 
@@ -64,6 +81,7 @@ def available_passage_tokens(
     max_context_tokens: int = DEFAULT_MAX_CONTEXT_TOKENS,
     reserved_tokens: int = DEFAULT_RESERVED_TOKENS,
     conversation_context: str | None = None,
+    token_counter: Callable[[Sequence[LLMMessage]], int | None] | None = None,
 ) -> int:
     """Return remaining source-payload capacity after prompt and reserve costs."""
     _validate_question(question)
@@ -73,6 +91,7 @@ def available_passage_tokens(
         question,
         [],
         conversation_context=conversation_context,
+        token_counter=token_counter,
     )
     return max(0, max_context_tokens - reserved_tokens - prompt_overhead)
 
@@ -84,6 +103,7 @@ def select_passages(
     max_context_tokens: int = DEFAULT_MAX_CONTEXT_TOKENS,
     reserved_tokens: int = DEFAULT_RESERVED_TOKENS,
     conversation_context: str | None = None,
+    token_counter: Callable[[Sequence[LLMMessage]], int | None] | None = None,
 ) -> list[RAGPassage]:
     """Select complete passages in retrieval order within the estimated budget.
 
@@ -98,7 +118,7 @@ def select_passages(
     _validate_passage_texts(prepared_passages)
 
     selected: list[RAGPassage] = []
-    
+
     for passage in prepared_passages:
         candidate = [*selected, passage]
         if (
@@ -106,6 +126,7 @@ def select_passages(
                 question,
                 candidate,
                 conversation_context=conversation_context,
+                token_counter=token_counter,
             )
             + reserved_tokens
             <= max_context_tokens
@@ -120,14 +141,23 @@ def _estimate_prompt_tokens(
     passages: Sequence[RAGPassage],
     *,
     conversation_context: str | None = None,
+    token_counter: Callable[[Sequence[LLMMessage]], int | None] | None = None,
 ) -> int:
-    return estimate_tokens(
-        build_rag_prompt(
-            question,
-            passages,
-            conversation_context=conversation_context,
-        )
+    messages = build_rag_messages(
+        question,
+        passages,
+        conversation_context=conversation_context,
     )
+    if token_counter is not None:
+        try:
+            counted = token_counter(messages)
+            if isinstance(counted, int) and not isinstance(counted, bool) and counted >= 0:
+                return counted
+        except Exception:
+            # A tokenizer can be unavailable or reject the provider's template.
+            # The conservative fallback below keeps budget enforcement active.
+            pass
+    return estimate_messages_tokens(messages)
 
 
 def _validate_question(question: str) -> None:

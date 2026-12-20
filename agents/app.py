@@ -14,7 +14,7 @@ from agents.service import OrientationAgentService
 
 class ChatMessageInput(BaseModel):
     role: Literal["system", "user", "assistant"]
-    content: str = Field(min_length=1, max_length=4000)
+    content: str = Field(min_length=1, max_length=12000)
 
 
 class AgentChatRequest(BaseModel):

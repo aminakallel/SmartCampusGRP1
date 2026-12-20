@@ -31,6 +31,7 @@ class DocumentSearchResult(BaseModel):
 
     chunk_id: str
     document_id: UUID
+    document_title: str | None = None
     document_version: int = Field(ge=1)
     chunk_index: int = Field(ge=0)
     text: str

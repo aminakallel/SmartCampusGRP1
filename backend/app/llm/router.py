@@ -24,12 +24,14 @@ def get_llm_service() -> LLMService:
         provider = AgentsServiceProvider(
             base_url=settings.agents_base_url,
             timeout_seconds=settings.llm_timeout_seconds,
+            context_window_tokens=settings.llm_context_window_tokens,
         )
     elif settings.llm_provider == "ollama":
         provider = OllamaLLMProvider(
             base_url=settings.ollama_base_url,
             model=settings.ollama_model,
             timeout_seconds=settings.llm_timeout_seconds,
+            num_ctx=settings.llm_context_window_tokens,
         )
     elif settings.llm_provider == "mock":
         provider = MockLLMProvider()
@@ -39,6 +41,8 @@ def get_llm_service() -> LLMService:
     return LLMService(
         provider=provider,
         timeout_seconds=settings.llm_timeout_seconds,
+        tokenizer_name=settings.llm_tokenizer_name,
+        context_window_tokens=settings.llm_context_window_tokens,
     )
 
 

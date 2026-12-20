@@ -48,7 +48,11 @@ def get_conversation_rag_chain(
     search_service: DocumentSearchService = Depends(get_document_search_service),
     llm_service: LLMService = Depends(get_llm_service),
 ) -> RAGChain:
-    return RAGChain(search_service=search_service, llm_service=llm_service)
+    return RAGChain(
+        search_service=search_service,
+        llm_service=llm_service,
+        max_context_tokens=llm_service.context_window_tokens,
+    )
 
 
 def get_conversation_service(

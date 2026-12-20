@@ -285,10 +285,17 @@ def test_stale_chunks_are_hidden_and_failed_replace_rolls_back(pg_engine):
         storage_key=storage_key,
         data=original_data,
     )
+
     repo = VectorChunkRepository
     try:
         with factory() as session:
             repository = repo(session)
+            session.execute(text("""
+                UPDATE public.documents_officiels
+                SET statut = 'PUBLIE', publie_le = now()
+                WHERE id = :document_id
+            """), {"document_id": document_id})
+            session.commit()
             repository.replace_document(document_id, 1, [
                 _repository_chunk(
                     chunk_id=uuid4(), content="old version chunk", vector=_unit_vector(0), phase="v1"
@@ -300,6 +307,14 @@ def test_stale_chunks_are_hidden_and_failed_replace_rolls_back(pg_engine):
                 SET version = 2, empreinte_sha256 = :digest
                 WHERE id = :document_id
             """), {"digest": sha256(new_data).hexdigest(), "document_id": document_id})
+            session.execute(text("""
+                INSERT INTO public.document_processing_states
+                    (document_id, document_version, source_sha256, status)
+                VALUES (:document_id, 2, :digest, 'failed')
+            """), {
+                "document_id": document_id,
+                "digest": sha256(new_data).hexdigest(),
+            })
             session.commit()
 
             # Old rows remain physically present until sync, but are not searchable.
@@ -323,6 +338,15 @@ def test_stale_chunks_are_hidden_and_failed_replace_rolls_back(pg_engine):
                     chunk_id=uuid4(), content="current version chunk", vector=_unit_vector(1), phase="v2"
                 )
             ])
+            # Chunks alone are not sufficient when a processing state exists:
+            # a failed version remains hidden until its atomic indexed transition.
+            assert repository.search(_unit_vector(1), document_id=document_id) == []
+            session.execute(text("""
+                UPDATE public.document_processing_states
+                SET status = 'indexed'
+                WHERE document_id = :document_id AND document_version = 2
+            """), {"document_id": document_id})
+            session.commit()
             visible = repository.search(_unit_vector(1), document_id=document_id)
             assert len(visible) == 1
             assert visible[0]["document_version"] == 2
@@ -355,6 +379,12 @@ def test_old_processing_cannot_overwrite_newer_version(pg_engine, tmp_path):
         storage_key=storage_key,
         data=old_data,
     )
+    with factory.begin() as session:
+        session.execute(text("""
+            UPDATE public.documents_officiels
+            SET statut = 'PUBLIE', publie_le = now()
+            WHERE id = :id
+        """), {"id": document_id})
     storage = LocalDocumentStorage(tmp_path / "race-storage")
     storage.save(storage_key, old_data)
     old_started = threading.Event()

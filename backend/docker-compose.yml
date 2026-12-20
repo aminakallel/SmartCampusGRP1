@@ -25,6 +25,7 @@ services:
       OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://host.docker.internal:11434}
       LLM_MODEL_NAME: ${LLM_MODEL_NAME:-mistral:instruct}
       LLM_TIMEOUT_SECONDS: ${LLM_TIMEOUT_SECONDS:-60}
+      LLM_CONTEXT_WINDOW_TOKENS: ${LLM_CONTEXT_WINDOW_TOKENS:-2048}
     extra_hosts:
       - "host.docker.internal:host-gateway"
     networks:
@@ -69,6 +70,8 @@ services:
       AGENTS_BASE_URL: ${AGENTS_BASE_URL:-http://agents:8001}
       OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://host.docker.internal:11434}
       OLLAMA_MODEL: ${OLLAMA_MODEL:-mistral:instruct}
+      LLM_CONTEXT_WINDOW_TOKENS: ${LLM_CONTEXT_WINDOW_TOKENS:-2048}
+      LLM_TOKENIZER_NAME: ${LLM_TOKENIZER_NAME:-}
     networks:
       - smartcampus
     ports:
