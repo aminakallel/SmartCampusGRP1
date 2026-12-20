@@ -38,6 +38,7 @@ class ConversationDocumentSource(BaseModel):
     page_start: int | None = Field(default=None, ge=1)
     page_end: int | None = Field(default=None, ge=1)
     section: str | None = None
+    excerpt: str
 
 
 class ConversationWebSource(BaseModel):
@@ -51,6 +52,7 @@ class ConversationWebSource(BaseModel):
     canonical_url: str
     domain: str
     section: str | None = None
+    excerpt: str
     source_id: UUID
     source_version: int = Field(ge=1)
 

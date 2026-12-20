@@ -608,6 +608,7 @@ def test_api_exposes_web_source_fields_without_internal_metadata(client, institu
             "canonical_url": f"https://{institution.lower()}.example/admissions",
             "domain": f"{institution.lower()}.example",
             "section": "Admissions",
+            "excerpt": f"Official information from {institution}.",
             "source_id": (
                 "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"
                 if institution == "IIT"
@@ -639,22 +640,26 @@ def test_api_exposes_document_source_fields(client):
             "page_start": 2,
             "page_end": 3,
             "section": "Admissions",
+            "excerpt": "Published document content.",
         }
     ]
 
 
 def test_api_deduplicates_sources_and_keeps_useful_page_and_section_details(client):
     test_client, _memory, llm_provider = client
-    _install_rag_chain(
-        llm_provider,
-        [
-            _api_web_passage("IIT", chunk_id="web-1", section="Admissions"),
-            _api_web_passage("IIT", chunk_id="web-2", section="Requirements"),
-            _api_document_passage(chunk_id="doc-1", page_start=2, page_end=3),
-            _api_document_passage(chunk_id="doc-2", page_start=5, page_end=6),
-            _api_web_passage("ISB", chunk_id="web-isb"),
-        ],
-    )
+
+    passages = [
+        _api_web_passage("IIT", chunk_id="web-1", section="Admissions"),
+        _api_web_passage("IIT", chunk_id="web-2", section="Requirements"),
+        _api_document_passage(chunk_id="doc-1", page_start=2, page_end=3),
+        _api_document_passage(chunk_id="doc-2", page_start=5, page_end=6),
+        _api_web_passage("ISB", chunk_id="web-isb"),
+    ]
+
+    passages[1].text = "Specific IIT requirements."
+    passages[3].text = "Additional document details."
+
+    _install_rag_chain(llm_provider, passages)
 
     response = test_client.post(
         "/api/v1/conversation/message",
@@ -663,10 +668,21 @@ def test_api_deduplicates_sources_and_keeps_useful_page_and_section_details(clie
 
     assert response.status_code == 200
     sources = response.json()["sources"]
+
     assert [source["kind"] for source in sources] == ["web", "document", "web"]
+
     assert sources[0]["section"] == "Admissions; Requirements"
+    assert sources[0]["excerpt"] == (
+        "Official information from IIT.\n\n"
+        "Specific IIT requirements."
+    )
+
     assert sources[1]["page_start"] == 2
     assert sources[1]["page_end"] == 6
+    assert sources[1]["excerpt"] == (
+        "Published document content.\n\n"
+        "Additional document details."
+    )
 
 
 def test_api_does_not_expose_passage_excluded_by_context_budget(client):
@@ -675,6 +691,7 @@ def test_api_does_not_expose_passage_excluded_by_context_budget(client):
     selected = _api_document_passage(chunk_id="selected")
     excluded = _api_web_passage("ISB", chunk_id="excluded")
     excluded.text = "Long passage. " * 1000
+
     _install_rag_chain(
         llm_provider,
         [selected, excluded],

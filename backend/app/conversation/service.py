@@ -393,15 +393,18 @@ def _catalogue_tokens(text: str) -> set[str]:
     return set(re.findall(r"[a-z0-9]+", _normalize(text)))
 
 
+
 def _public_rag_sources(passages: list[RAGPassage]):
     """Project retained passages to safe, deduplicated API source records."""
     aggregated: dict[tuple[str, str, int], dict[str, object]] = {}
 
     for passage in passages:
         source = passage.source
+
         if source.kind == "web":
             key = ("web", str(source.source_id), source.source_version)
             record = aggregated.get(key)
+
             if record is None:
                 aggregated[key] = {
                     "kind": "web",
@@ -412,13 +415,17 @@ def _public_rag_sources(passages: list[RAGPassage]):
                     "source_id": source.source_id,
                     "source_version": source.source_version,
                     "_sections": [],
+                    "_excerpts": [],
                 }
                 record = aggregated[key]
+
             if source.section and source.section not in record["_sections"]:
                 record["_sections"].append(source.section)
+
         else:
             key = ("document", str(source.document_id), source.document_version)
             record = aggregated.get(key)
+
             if record is None:
                 aggregated[key] = {
                     "kind": "document",
@@ -428,26 +435,47 @@ def _public_rag_sources(passages: list[RAGPassage]):
                     "page_start": source.page_start,
                     "page_end": source.page_end,
                     "_sections": [],
+                    "_excerpts": [],
                 }
                 record = aggregated[key]
             else:
                 if not record["title"] and source.title:
                     record["title"] = source.title
-                starts = [value for value in (record["page_start"], source.page_start) if value is not None]
-                ends = [value for value in (record["page_end"], source.page_end) if value is not None]
+
+                starts = [
+                    value
+                    for value in (record["page_start"], source.page_start)
+                    if value is not None
+                ]
+                ends = [
+                    value
+                    for value in (record["page_end"], source.page_end)
+                    if value is not None
+                ]
                 record["page_start"] = min(starts) if starts else None
                 record["page_end"] = max(ends) if ends else None
+
             if source.section and source.section not in record["_sections"]:
                 record["_sections"].append(source.section)
 
+        excerpt = passage.text.strip()
+        if excerpt and excerpt not in record["_excerpts"]:
+            record["_excerpts"].append(excerpt)
+
     public_sources = []
+
     for record in aggregated.values():
         sections = record.pop("_sections")
         record["section"] = "; ".join(sections) if sections else None
+
+        excerpts = record.pop("_excerpts")
+        record["excerpt"] = "\n\n".join(excerpts)
+
         if record["kind"] == "web":
             public_sources.append(ConversationWebSource.model_validate(record))
         else:
             public_sources.append(ConversationDocumentSource.model_validate(record))
+
     return public_sources
 
 
